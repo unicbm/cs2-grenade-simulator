@@ -1,0 +1,61 @@
+:root {
+  color-scheme: dark;
+  --mint: #82f3c8;
+  --gold: #ffbc70;
+  --dim: #a3b3be;
+  --line: #2c3943;
+  background: #0c1116;
+  color: #eef4f7;
+  font: 15px/1.45 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1720px; padding: 0 3vw 3vw }
+header,h1,h2,.tools { display: flex; align-items: center; gap: 12px }
+header { height: 78px; color: var(--dim) }
+h1 { color: white; font-size: 23px; letter-spacing: -.8px; margin: 0 }
+svg,a { color: var(--mint) }
+a { margin-left: auto; text-decoration: none }
+a:hover { text-decoration: underline }
+main { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 16px; height: max(620px, calc(100dvh - 110px)) }
+aside,.scene,.profile { background: #141c23; border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
+aside { padding: 22px; overflow-y: auto }
+.plot { display: grid; grid-template-rows: 1fr 160px; gap: 16px; min-height: 0 }
+.scene { position: relative; background: #10181f }
+canvas { width: 100%; height: 100%; display: block }
+#map { cursor: crosshair; touch-action: none; position: absolute }
+.tools,output { position: absolute; bottom: 14px }
+.tools { right: 14px; gap: 5px }
+output { left: 14px; pointer-events: none; font: 13px monospace; padding: 8px; background: #10181fde; border-radius: 6px }
+.profile { padding: 14px 20px; display: grid; grid-template-rows: auto minmax(0,1fr) }
+h2,label { font-size: 14px; font-weight: 600; margin: 0 }
+h2 { justify-content: space-between }
+h2 span,footer,p { font-size: 13px; color: var(--dim); font-weight: 400 }
+button,select,input { background: #1e2933; border: 1px solid #344450; color: inherit; padding: 9px; border-radius: 7px; font: inherit }
+button,select { cursor: pointer }
+button:hover,select:hover,[aria-pressed=true] { border-color: var(--mint) }
+button:disabled { opacity: .6; cursor: wait }
+.tools button { min-width: 36px; padding: 6px 10px }
+select,#solve { display: block; width: 100%; margin-top: 8px }
+.point { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 20px; --accent: var(--mint) }
+.point:last-child { --accent: var(--gold) }
+.point button { grid-column: 1/-1; text-align: left; color: var(--accent); font-weight: 600 }
+.point button[aria-pressed=true] { border-color: var(--accent) }
+.point label { color: var(--dim); font-size: 12px }
+input { width: 100%; padding: 8px 6px; font: 14px monospace; appearance: textfield; background: #0f161d }
+input::-webkit-inner-spin-button { appearance: none }
+#solve { color: #10231f; background: var(--mint); padding: 12px; font-weight: 700 }
+#solve:hover { background: #b4ffe3 }
+#status { color: white; margin: 20px 0 10px }
+#results button { width: 100%; margin-bottom: 6px; text-align: left; overflow-wrap: anywhere }
+#results small { display: block; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums }
+footer { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px }
+@media(max-width: 800px) {
+  header { height: 64px }
+  header span { display: none }
+  main { grid-template-columns: 100%; height: auto }
+  .plot { grid-template-rows: max(320px,52dvh) 135px }
+  aside { padding: 16px }
+  h2 span { font-size: 11px }
+}
+
+@media(max-width: 520px) { h1 { font-size: 17px; line-height: 1.1 } header a { white-space: nowrap } }

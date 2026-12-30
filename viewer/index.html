@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CS2 Grenade Simulator · Lineup planner</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1><svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+      <path d="M2 24Q10 -14 21 19Q27 6 32 24" fill="none" stroke="currentColor" stroke-width="3"/>
+      <circle cx="21" cy="20" r="4" fill="currentColor"/>
+    </svg>CS2 Grenade Simulator</h1>
+    <span>Lineup planner</span>
+    <a href="https://github.com/unicbm/cs2-grenade-simulator">Source ↗</a>
+  </header>
+  <main>
+    <section class="plot">
+      <div class="scene">
+        <canvas id="map" aria-label="Top view. Click to place the selected point or enter coordinates in the form."></canvas>
+        <div class="tools">
+          <button id="plus" aria-label="Zoom in">+</button>
+          <button id="minus" aria-label="Zoom out">−</button>
+          <button id="fit">Fit</button>
+        </div>
+        <output id="cursor">Loading map…</output>
+      </div>
+      <div class="profile">
+        <h2>Flight profile <span>Height vs. horizontal travel · units</span></h2>
+        <canvas id="profile" aria-label="Vertical flight path"></canvas>
+      </div>
+    </section>
+    <aside>
+      <form id="planner">
+        <label for="kind">Grenade</label>
+        <select id="kind">
+          <option value="smoke">Smoke</option>
+          <option value="he">HE grenade</option>
+          <option value="flash">Flashbang</option>
+          <option value="molotov">Molotov</option>
+        </select>
+        <div id="points"></div>
+        <p>Click the map to set X and Y. Set Z manually for each level. Drag to pan, scroll to zoom.</p>
+        <button id="solve" disabled>Find lineups</button>
+      </form>
+      <p id="status" role="status">Waiting for geometry…</p>
+      <div id="results"></div>
+      <footer>Static simulation · Verify throws in game<br>AGPL-3.0-only</footer>
+    </aside>
+  </main>
+</body>
+</html>

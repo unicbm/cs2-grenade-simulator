@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.vrf/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include=".vrf/ValveResourceFormat/ValveResourceFormat.csproj" />
+    <Compile Include=".vrf/Renderer/Renderer/Rubikon.cs;.vrf/Renderer/Renderer/AABB.cs" />
+    <None Update="VRF-LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Using Include="System.Numerics" />
+    <Using Include="ValveResourceFormat.Utils" />
+  </ItemGroup>
+</Project>

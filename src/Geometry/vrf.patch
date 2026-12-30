@@ -1,0 +1,309 @@
+diff --git a/Renderer/Renderer/Rubikon.cs b/Renderer/Renderer/Rubikon.cs
+index 7adb1ec6..7c6b50ca 100644
+--- a/Renderer/Renderer/Rubikon.cs
++++ b/Renderer/Renderer/Rubikon.cs
+@@ -30,7 +30,10 @@ public record PhysicsMeshData(
+         string[] InteractExclude,
+         Vector3[] VertexPositions,
+         Triangle[] Triangles,
+-        Node[] PhysicsTree
++        Node[] PhysicsTree,
++        uint SurfaceHash = 0,
++        uint[]? SurfaceHashes = null,
++        int[]? SurfaceIndices = null
+     );
+ 
+     /// <summary>
+@@ -44,7 +47,8 @@ public record PhysicsHullData(
+         Vector3[] VertexPositions,
+         Hull.HalfEdge[] HalfEdges,
+         byte[] FaceEdgeIndices,
+-        Hull.Plane[] Planes
++        Hull.Plane[] Planes,
++        uint SurfaceHash = 0
+     );
+ 
+     /// <summary>Gets the triangle mesh collision shapes available for tracing.</summary>
+@@ -85,7 +89,7 @@ public Rubikon(PhysAggregateData physicsData)
+ 
+             var (interactAs, interactExclude) = GetInteractStrings(physicsData.CollisionAttributes[mesh.CollisionAttributeIndex]);
+ 
+-            Meshes[meshIndex++] = new PhysicsMeshData(interactAs, interactExclude, [.. vertexPositions], [.. triangles], [.. physicsTree]);
++            Meshes[meshIndex++] = new PhysicsMeshData(interactAs, interactExclude, [.. vertexPositions], [.. triangles], [.. physicsTree], physicsData.SurfacePropertyHashes[mesh.SurfacePropertyIndex], physicsData.SurfacePropertyHashes, mesh.Shape.Materials);
+         }
+ 
+         // we want to run player clip traces first because the mesh is much simpler
+@@ -109,7 +113,8 @@ public Rubikon(PhysAggregateData physicsData)
+                 [.. vertexPositions],
+                 [.. halfEdges],
+                 [.. MemoryMarshal.Cast<Hull.Face, byte>(faceEdgeIndices)],
+-                [.. planes]
++                [.. planes],
++                physicsData.SurfacePropertyHashes[hullDesc.SurfacePropertyIndex]
+             );
+         }
+ 
+@@ -157,6 +162,9 @@ public TraceResult() : this(false, Vector3.Zero, Vector3.UnitZ, float.MaxValue,
+         /// </summary>
+         public bool StartSolid { get; set; }
+ 
++        /// <summary>Authored PHYS surface hash of the hit shape or triangle.</summary>
++        public uint SurfaceHash { get; set; }
++
+         /// <summary>
+         /// Did we hit something very close to the starting position?
+         /// </summary>
+@@ -295,6 +303,11 @@ public readonly struct AABBTraceContext
+         /// <summary>Gets the half-extents of the swept AABB.</summary>
+         public Vector3 HalfExtents { get; }
+ 
++        /// <summary>Optional projectile margin along unit SAT normals; default zero preserves player queries.</summary>
++        public float ContactOffset { get; }
++        /// <summary>Conservative bounds including the contact margin.</summary>
++        public Vector3 BroadphaseExtents => HalfExtents + new Vector3(ContactOffset);
++
+         /// <summary>Gets the optional behaviors of this trace.</summary>
+         public TraceOptions Options { get; }
+ 
+@@ -319,10 +332,12 @@ public readonly struct AABBTraceContext
+         /// <param name="end">Sweep end position.</param>
+         /// <param name="halfExtents">Half-extents of the swept box.</param>
+         /// <param name="options">Optional behaviors of the trace.</param>
+-        public AABBTraceContext(Vector3 start, Vector3 end, Vector3 halfExtents, TraceOptions options = TraceOptions.None)
++        /// <param name="contactOffset">Contact margin along each unit separating axis.</param>
++        public AABBTraceContext(Vector3 start, Vector3 end, Vector3 halfExtents, TraceOptions options = TraceOptions.None, float contactOffset = 0)
+         {
+             Ray = new RayTraceContext(start, end);
+             HalfExtents = halfExtents;
++            ContactOffset = contactOffset;
+             Options = options;
+         }
+     }
+@@ -346,7 +361,8 @@ public TraceResult TraceAABB(Vector3 from, Vector3 to, AABB aabb, string collisi
+     /// <param name="detectStartSolid">Whether to report overlaps at the start position as start-solid hits.</param>
+     /// <param name="computeContactPoint">Whether hits also compute <see cref="TraceResult.ContactPoint"/>.</param>
+     /// <returns>The closest <see cref="TraceResult"/>, or an empty result if nothing was hit.</returns>
+-    public TraceResult TraceAABB(Vector3 from, Vector3 to, Vector3 halfExtents, string collisionName, bool detectStartSolid = false, bool computeContactPoint = false)
++    /// <param name="contactOffset">Contact margin along each unit separating axis.</param>
++    public TraceResult TraceAABB(Vector3 from, Vector3 to, Vector3 halfExtents, string collisionName, bool detectStartSolid = false, bool computeContactPoint = false, float contactOffset = 0)
+     {
+         TraceResult closestHit = new();
+ 
+@@ -358,7 +374,7 @@ public TraceResult TraceAABB(Vector3 from, Vector3 to, Vector3 halfExtents, stri
+ 
+         var options = (detectStartSolid ? TraceOptions.DetectStartSolid : TraceOptions.None)
+             | (computeContactPoint ? TraceOptions.ComputeContactPoint : TraceOptions.None);
+-        var trace = new AABBTraceContext(from, to, halfExtents, options);
++        var trace = new AABBTraceContext(from, to, halfExtents, options, contactOffset);
+ 
+         foreach (var mesh in Meshes)
+         {
+@@ -383,7 +399,7 @@ public TraceResult TraceAABB(Vector3 from, Vector3 to, Vector3 halfExtents, stri
+     }
+ 
+     /// <summary>Tests a box at rest for overlap against the physics shapes it collides with, without sweeping.
+-    /// Unlike <see cref="TraceAABB(Vector3, Vector3, Vector3, string, bool, bool)"/> this accepts
++    /// Unlike <see cref="TraceAABB(Vector3, Vector3, Vector3, string, bool, bool, float)"/> this accepts
+     /// a pure position, so it can answer "am I stuck here" without a probe direction.</summary>
+     /// <param name="center">Center of the box.</param>
+     /// <param name="halfExtents">Half-extents of the box.</param>
+@@ -523,13 +539,15 @@ private interface IBvhQuery
+ 
+     private static void TraverseBvh<TQuery>(Node[] nodes, ref TQuery query) where TQuery : struct, IBvhQuery
+     {
+-        Span<(Node Node, int Index)> stack = stackalloc (Node Node, int Index)[STACK_SIZE];
++        Span<int> stack = stackalloc int[STACK_SIZE];
+         var stackCount = 0;
+-        stack[stackCount++] = (nodes[0], 0);
++        _ = nodes[0];
++        stack[stackCount++] = 0;
+ 
+         while (stackCount > 0)
+         {
+-            var (node, index) = stack[--stackCount];
++            int index = stack[--stackCount];
++            ref readonly var node = ref nodes[index];
+ 
+             if (!query.IntersectsNode(in node))
+             {
+@@ -546,8 +564,10 @@ private static void TraverseBvh<TQuery>(Node[] nodes, ref TQuery query) where TQ
+                     : (rightChild, leftChild);
+ 
+                 // Push far node first so near node is processed first (stack is LIFO)
+-                stack[stackCount++] = (nodes[farId], farId);
+-                stack[stackCount++] = (nodes[nearId], nearId);
++                _ = nodes[farId];
++                stack[stackCount++] = farId;
++                _ = nodes[nearId];
++                stack[stackCount++] = nearId;
+                 continue;
+             }
+ 
+@@ -855,7 +875,7 @@ private static void RayIntersectsWithHull(RayTraceContext ray, PhysicsHullData h
+         {
+             if (RayIntersectsTriangle(ray, v0, v1, v2, out var intersection) && intersection.Distance < closestHit.Distance)
+             {
+-                closestHit = new(true, ray.Origin + ray.Direction * intersection.Distance, intersection.Normal, intersection.Distance, -1);
++                closestHit = new(true, ray.Origin + ray.Direction * intersection.Distance, intersection.Normal, intersection.Distance, -1) { SurfaceHash = hull.SurfaceHash };
+             }
+         }
+     }
+@@ -864,7 +884,7 @@ private static void AABBTraceHull(AABBTraceContext trace, PhysicsHullData hull,
+     {
+         // Expand hull AABB by trace half extents for conservative culling, and skip
+         // hulls that cannot contain a hit closer than the best one found so far
+-        if (!RayIntersectsAABB(trace.Ray, hull.Min - trace.HalfExtents, hull.Max + trace.HalfExtents, out var entryDistance) || entryDistance > closestHit.Distance)
++        if (!RayIntersectsAABB(trace.Ray, hull.Min - trace.BroadphaseExtents, hull.Max + trace.BroadphaseExtents, out var entryDistance) || entryDistance > closestHit.Distance)
+         {
+             return;
+         }
+@@ -873,7 +893,9 @@ private static void AABBTraceHull(AABBTraceContext trace, PhysicsHullData hull,
+ 
+         while (triangles.MoveNext(out var v0, out var v1, out var v2))
+         {
++            var before = closestHit;
+             AABBTraceTriangle13AxisSat(trace, v0, v1, v2, ref closestHit);
++            if (closestHit.Distance < before.Distance || closestHit.StartSolid && !before.StartSolid) closestHit.SurfaceHash = hull.SurfaceHash;
+ 
+             if (closestHit.StopsScanning(trace.DetectStartSolid))
+             {
+@@ -896,7 +918,7 @@ private struct SweepHullsQuery(AABBTraceContext trace, string collisionName, Phy
+         // Expand node AABB by trace half extents for conservative culling, and skip
+         // nodes that cannot contain a hit closer than the best one found so far
+         public readonly bool IntersectsNode(in Node node)
+-            => RayIntersectsAABB(trace.Ray, node.Min - trace.HalfExtents, node.Max + trace.HalfExtents, out var entryDistance) && entryDistance <= ClosestHit.Distance;
++            => RayIntersectsAABB(trace.Ray, node.Min - trace.BroadphaseExtents, node.Max + trace.BroadphaseExtents, out var entryDistance) && entryDistance <= ClosestHit.Distance;
+ 
+         // Traverse the child nearest along the sweep first
+         public readonly bool DescendLeftFirst(int splitAxis) => trace.Direction[splitAxis] >= 0;
+@@ -958,7 +980,7 @@ public bool VisitLeaf(int start, int count)
+ 
+                 if (intersection.Distance < ClosestHit.Distance)
+                 {
+-                    ClosestHit = new(true, ray.Origin + ray.Direction * intersection.Distance, intersection.Normal, intersection.Distance, i);
++                    ClosestHit = new(true, ray.Origin + ray.Direction * intersection.Distance, intersection.Normal, intersection.Distance, i) { SurfaceHash = mesh.SurfaceIndices is { Length: > 0 } ? mesh.SurfaceHashes![mesh.SurfaceIndices[i]] : mesh.SurfaceHash };
+                 }
+             }
+ 
+@@ -1046,7 +1068,7 @@ private struct SweepMeshQuery(AABBTraceContext trace, PhysicsMeshData mesh) : IB
+         // Expand node AABB by trace half extents for conservative culling, and skip
+         // nodes that cannot contain a hit closer than the best one found so far
+         public readonly bool IntersectsNode(in Node node)
+-            => RayIntersectsAABB(trace.Ray, node.Min - trace.HalfExtents, node.Max + trace.HalfExtents, out var entryDistance) && entryDistance <= ClosestHit.Distance;
++            => RayIntersectsAABB(trace.Ray, node.Min - trace.BroadphaseExtents, node.Max + trace.BroadphaseExtents, out var entryDistance) && entryDistance <= ClosestHit.Distance;
+ 
+         // Traverse the child nearest along the sweep first
+         public readonly bool DescendLeftFirst(int splitAxis) => trace.Direction[splitAxis] >= 0;
+@@ -1060,7 +1082,10 @@ public bool VisitLeaf(int start, int count)
+                 var v1 = mesh.VertexPositions[triangle.Y];
+                 var v2 = mesh.VertexPositions[triangle.Z];
+ 
++                var before = ClosestHit;
+                 AABBTraceTriangle13AxisSat(trace, v0, v1, v2, ref ClosestHit);
++                if (ClosestHit.Distance < before.Distance || ClosestHit.StartSolid && !before.StartSolid)
++                { ClosestHit.SurfaceHash = mesh.SurfaceIndices is { Length: > 0 } ? mesh.SurfaceHashes![mesh.SurfaceIndices[i]] : mesh.SurfaceHash; ClosestHit.TriangleIndex = i; }
+ 
+                 if (ClosestHit.StopsScanning(trace.DetectStartSolid))
+                 {
+@@ -1075,12 +1100,27 @@ public bool VisitLeaf(int start, int count)
+ 
+     private static void AABBTraceTriangle13AxisSat(AABBTraceContext trace, Vector3 v0, Vector3 v1, Vector3 v2, ref TraceResult closestHit)
+     {
+-        //Needs to exist from the start, as it gets updated while running through the axis.
++        var relative0 = v0 - trace.Origin;
++        var relative1 = v1 - trace.Origin;
++        var relative2 = v2 - trace.Origin;
++        // The three world axes are necessary SAT conditions. Use the same relative
++        // coordinates, displacement and margin order as the full test; a touch proceeds.
++        var offset = new Vector3(trace.ContactOffset);
++        var lower = (Vector3.Min(relative0, Vector3.Min(relative1, relative2)) - trace.HalfExtents) - offset;
++        var upper = (Vector3.Max(relative0, Vector3.Max(relative1, relative2)) + trace.HalfExtents) + offset;
++        var displacement = trace.Direction * trace.Length;
++        if (Vector3.GreaterThanAny(lower, Vector3.Max(Vector3.Zero, displacement))
++            || Vector3.LessThanAny(upper, Vector3.Min(Vector3.Zero, displacement)))
++            return;
++
++        // Keep the original SAT axis order for contact normals and ties.
+         var hitNormal = Vector3.Zero;
+ 
+         ReadOnlySpan<Vector3> triangle = [v0, v1, v2];
+ 
+         float enter = float.NegativeInfinity, exit = float.PositiveInfinity;
++        float rawExit = float.PositiveInfinity;
++        bool rawStartSolid = true;
+ 
+         for (var axis = 0; axis < 13; axis++)
+         {
+@@ -1099,17 +1139,19 @@ private static void AABBTraceTriangle13AxisSat(AABBTraceContext trace, Vector3 v
+             var boxExtent = Vector3.Dot(Vector3.Abs(axisVector), trace.HalfExtents);
+ 
+ 
+-            //project the triangle onto the axis
+-            float min = float.PositiveInfinity, max = float.NegativeInfinity;
++            float p0 = Vector3.Dot(relative0, axisVector);
++            float p1 = Vector3.Dot(relative1, axisVector);
++            float p2 = Vector3.Dot(relative2, axisVector);
++            float min = MathF.Min(p0, MathF.Min(p1, p2)) - boxExtent;
++            float max = MathF.Max(p0, MathF.Max(p1, p2)) + boxExtent;
+ 
+-            for (var vertexIdx = 0; vertexIdx < 3; vertexIdx++)
++            // Preserve actual overlap separately: the contact margin is not solid volume.
++            if (trace.ContactOffset > 0)
+             {
+-                var vertex = triangle[vertexIdx];
+-                var relativeVertexPos = vertex - trace.Origin;
+-                var projection = Vector3.Dot(relativeVertexPos, axisVector);
+-
+-                min = MathF.Min(min, projection - boxExtent);
+-                max = MathF.Max(max, projection + boxExtent);
++                if (min > 0 || max < 0) rawStartSolid = false;
++                if (cosTheta > Epsilon) rawExit = MathF.Min(rawExit, max / tracedDistanceAlongAxis);
++                min -= trace.ContactOffset;
++                max += trace.ContactOffset;
+             }
+ 
+             // The axis is (near) perpendicular to the sweep, so the box's projection onto it does
+@@ -1142,12 +1184,13 @@ private static void AABBTraceTriangle13AxisSat(AABBTraceContext trace, Vector3 v
+             if (enter > exit || exit <= 0)
+                 return;
+         }
+-        if (enter > 1.0f)
++        // A separated box moving away from a surface must not hit its contact margin.
++        if (enter > 1.0f || (trace.ContactOffset > 0 && rawExit <= 0))
+             return;
+ 
+         // Already overlapping this triangle at the start position - nothing can be closer,
+         // so report start-solid and let the callers early-exit
+-        if (trace.DetectStartSolid && enter < 0 && exit >= 0)
++        if (trace.DetectStartSolid && enter < 0 && exit >= 0 && (trace.ContactOffset == 0 || rawStartSolid))
+         {
+             var startNormal = Vector3.Cross(v1 - v0, v2 - v0);
+             var startNormalLength = startNormal.Length();
+diff --git a/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.NodeType.cs b/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.NodeType.cs
+index f40122be..be11fffe 100644
+--- a/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.NodeType.cs
++++ b/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.NodeType.cs
+@@ -29,6 +29,8 @@ private enum KV3BinaryNodeType : byte
+             INT32_AS_BYTE = 23,
+             ARRAY_TYPE_BYTE_LENGTH = 24,
+             ARRAY_TYPE_AUXILIARY_BUFFER = 25,
++            UINT32_ZERO = 26,
++            UINT32_ONE = 27,
+         }
+     }
+ }
+diff --git a/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.cs b/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.cs
+index 4159e62a..b27a4544 100644
+--- a/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.cs
++++ b/ValveResourceFormat/Resource/ResourceTypes/BinaryKV3.cs
+@@ -811,6 +811,10 @@ private static KVObject ReadValue(Context context, KV3BinaryNodeType datatype)
+                     return 0.0D;
+                 case KV3BinaryNodeType.DOUBLE_ONE:
+                     return 1.0D;
++                case KV3BinaryNodeType.UINT32_ZERO:
++                    return 0U;
++                case KV3BinaryNodeType.UINT32_ONE:
++                    return 1U;
+ 
+                 // 1 byte values
+                 case KV3BinaryNodeType.BOOLEAN:
