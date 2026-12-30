@@ -45,7 +45,7 @@ public sealed partial class BotService(string gameRoot, PhysicsSettings settings
             var a = next.Summary.SpawnPoints.First(s => s.Enabled).FeetPosition.ToVector3();
             if (nextWorld.TryOrigin(a, false, out var feet))
                 _ = new GrenadePhysics(nextWorld, settings).Simulate(NadeKind.Smoke, new(feet, -25, 0, 1, false));
-            arena?.Dispose(); arena = next; mapPreview = null; world = nextWorld;
+            arena?.Dispose(); arena = next; world = nextWorld;
         }
         catch { next.Dispose(); throw; }
     }
@@ -82,7 +82,14 @@ public sealed partial class BotService(string gameRoot, PhysicsSettings settings
         bool held = false;
         try
         {
-            if (await ServeViewer(context)) return;
+            var req = context.Request;
+            context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            if (req.Headers["Sec-Fetch-Site"] == "cross-site" && req.Headers["Sec-Fetch-Mode"] != "navigate")
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+            if (await ServeMapAsset(context) || await ServeViewer(context)) return;
             object answer;
             if (context.Request.HttpMethod == "GET" && context.Request.Url!.AbsolutePath == "/health")
                 answer = new { ready = true, schema = "nade-bot.v1", host, map = arena?.Summary.Map, busy = gate.CurrentCount == 0,

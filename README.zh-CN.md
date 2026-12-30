@@ -8,6 +8,16 @@
 
 [下载 Cs2Grenades.exe](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/Cs2Grenades.exe)，双击即可启动。浏览器会自动打开，使用时请保持启动窗口开启。需要安装 CS2，已内置 .NET 运行时。
 
+## 在三维场景中选点
+
+首次打开地图时，程序会从本机 CS2 提取模型和贴图。请预留几分钟和数 GB 临时空间。后续启动会复用 `%LOCALAPPDATA%\Cs2Grenades\maps` 中的缓存。浏览器需支持 WebGL 2。
+
+1. 点击地面设置站位 **A**，再点击目标表面设置 **B**。要重新选点，先点击右侧的 A 或 B。
+2. 选择道具，点击 **Find lineups**。点击候选投法可回放轨迹。
+3. **First person** 查看瞄点，**Follow** 跟随飞行，**Free fly** 自由观察。拖动转向，WASD 移动，Q/E 下降或上升，R 复位。
+
+画面、光照和道具效果为近似预览。站位有容身空间并不代表实战可达，请进游戏验证投法。
+
 ## 从源码构建
 
 在 Windows 上安装 CS2、Git、PowerShell 7 和 .NET 10 SDK，然后在仓库根目录运行以下命令。
@@ -18,7 +28,7 @@ dotnet test tests/Tests.csproj -c Release
 dotnet run --project src/Cs2Grenades -c Release -- --map de_dust2
 ```
 
-打开[道具工作台](http://127.0.0.1:8718/)。站位 A 默认为出生点。点击地图设置目标 B，按所在楼层调整高度 Z，再点击 **Find lineups** 搜索投法。
+打开 http://127.0.0.1:8718/ 。
 
 如果未检测到 CS2，在最后一条命令末尾加上 `--cs2-root "D:\你的安装路径\game\csgo"`。模拟使用静态地图，请在游戏中验证投法。
 

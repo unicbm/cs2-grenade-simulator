@@ -1,14 +1,12 @@
-"use strict";
+import {createScene} from "./scene.js";
 
 const selectedMap = new URLSearchParams(location.search).get("map");
 const mapQuery = selectedMap ? "?map=" + encodeURIComponent(selectedMap) : "";
 
 const byId = id => document.getElementById(id);
-const map = byId("map"), profile = byId("profile");
+const map = byId("map");
 const form = byId("planner"), results = byId("results"), message = byId("status");
-const mint = "#82f3c8", gold = "#ffbc70";
-let geometry, bounds, scale, center, drag, request;
-let active = 0, path = [];
+let active = 0, scene, drag, request, solution, start;
 const points = ["A · Throw position (feet)", "B · Target"].map((name, i) => {
   const group = document.createElement("div");
   group.className = "point";
@@ -26,7 +24,6 @@ const points = ["A · Throw position (feet)", "B · Target"].map((name, i) => {
     field.step = "any";
     field.required = true;
     field.placeholder = "—";
-    if (axis === "Z") field.value = "0";
     label.append(field);
     group.append(label);
     return field;
@@ -40,135 +37,175 @@ function select(index) {
 }
 select(0);
 const coords = i => points[i].fields.map(field => field.valueAsNumber);
-const screen = ([x,y]) => [map.clientWidth/2 + (x-center[0])*scale, map.clientHeight/2 - (y-center[1])*scale];
-const world = (x,y) => [center[0] + (x-map.clientWidth/2)/scale, center[1] - (y-map.clientHeight/2)/scale];
-function fit() {
-  if (!bounds) return;
-  const [l,b,r,t] = bounds;
-  center = [(l+r)/2, (b+t)/2];
-  scale = .92 * Math.min(map.clientWidth/(r-l), map.clientHeight/(t-b));
-  render();
-}
-function context(canvas) {
-  const ratio = Math.min(devicePixelRatio, 2);
-  const w = Math.round(canvas.clientWidth*ratio), h = Math.round(canvas.clientHeight*ratio);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
+const rad = Math.PI/180;
+const add = (a,b,t=1) => a.map((x,i)=>x+b[i]*t);
+const unit = v => v.map(x=>x/(Math.hypot(...v)||1));
+const clamp = (x,min,max) => Math.max(min,Math.min(max,x));
+const keys = new Set(), up=[0,0,1];
+let eye, yaw, pitch, fov, mode = "free", playing = false, elapsed = 0;
+const direction = (y,p) => [Math.cos(y)*Math.cos(p),Math.sin(y)*Math.cos(p),Math.sin(p)];
+const kind = byId("kind"), slider = byId("time");
+function setMode(value) {
+  mode = value;
+  followedTime=null;
+  for (const name of ["free","aim","follow"]) byId(name).setAttribute("aria-pressed",String(name===mode));
+  byId("reticle").hidden = mode!=="aim";
+  if (mode==="aim") {
+    eye = solution?.eye ?? add(coords(0),up,64);
+    if (solution) { yaw=solution.yaw*rad; pitch=-solution.pitch*rad; }
+    fov=74*rad;
   }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(ratio,0,0,ratio,0,0);
-  ctx.clearRect(0,0,w,h);
-  ctx.font = "12px monospace";
-  ctx.fillStyle = "#a3b3be";
-  return ctx;
 }
-function drawPath(ctx, line) {
-  ctx.beginPath();
-  for (const [x,y] of line) ctx.lineTo(x,y);
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = gold;
-  ctx.stroke();
-}
-function drawProfile() {
-  const ctx = context(profile);
-  const w = profile.clientWidth, h = profile.clientHeight;
-  if (!path.length) {
-    ctx.fillText("Select a lineup to inspect its flight.", 0,h/2);
+function home() {
+  if (!start) return;
+  setMode("free");
+  if (start.map==="de_dust2") {
+    // Opening view over A site. The first CT spawn is below a roof.
+    eye=[1100,1800,610]; yaw=90*rad; pitch=-25*rad; fov=1.2;
     return;
   }
-  let distance = 0, low = Infinity, high = -Infinity;
-  const line = path.map(([x,y,z],i) => {
-    if (i) distance += Math.hypot(x-path[i-1][0], y-path[i-1][1]);
-    low = Math.min(low,z);
-    high = Math.max(high,z);
-    return [distance,z];
-  });
-  ctx.fillText(high.toFixed(0),0,16);
-  ctx.fillText(low.toFixed(0),0,h-20);
-  ctx.textAlign = "right";
-  ctx.fillText(distance.toFixed(0),w,h-2);
-  drawPath(ctx, line.map(([d,z]) => [50 + d/Math.max(distance,1)*(w-56),
-    12 + (high-z)/Math.max(high-low,1)*(h-36)]));
+  eye=add(start.spawn,up,72);
+  yaw=start.spawnYaw*rad;
+  pitch=-12*rad;
+  fov=72*rad;
 }
-function render() {
-  drawProfile();
-  if (!geometry) return;
-  const ctx = context(map);
-  ctx.save();
-  ctx.translate(...screen([0,0]));
-  ctx.scale(scale,-scale);
-  ctx.lineWidth = 1/scale;
-  ctx.strokeStyle = "#526776";
-  ctx.stroke(geometry);
-  ctx.restore();
-  drawPath(ctx,path.map(screen));
-  ctx.textAlign = "center";
-  ctx.font = "bold 14px system-ui";
-  points.forEach((_,i) => {
-    const [x,y] = screen(coords(i));
-    if (!Number.isFinite(x+y)) return;
-    ctx.fillStyle = i ? gold : mint;
-    ctx.beginPath();
-    ctx.arc(x,y,12,0,Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle = "#0c1116";
-    ctx.fillText(i ? "B" : "A",x,y+5);
-  });
+function pause() {
+  playing=false;
+  byId("play").textContent="Play";
 }
-new ResizeObserver(() => bounds ? fit() : render()).observe(map);
-function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
-  if (!geometry) return;
-  const [u,v] = world(x,y);
-  scale = Math.min(50,Math.max(.001,scale*factor));
-  const [s,t] = world(x,y);
-  center = [center[0]+u-s, center[1]+v-t];
-  render();
+function play() {
+  if (!solution) return;
+  if (elapsed>=solution.seconds) elapsed=0;
+  playing=true;
+  byId("play").textContent="Pause";
 }
-byId("fit").onclick = fit;
-byId("plus").onclick = () => zoom(1.5);
-byId("minus").onclick = () => zoom(1/1.5);
-map.onwheel = e => {
-  e.preventDefault();
-  zoom(e.deltaY < 0 ? 1.2 : 1/1.2,e.offsetX,e.offsetY);
+byId("home").onclick=home;
+byId("free").onclick=()=>setMode("free");
+byId("aim").onclick=()=>setMode("aim");
+byId("follow").onclick=()=>{ setMode("follow"); elapsed=0; play(); };
+byId("play").onclick=()=>playing?pause():play();
+slider.oninput=()=>{ pause(); elapsed=solution.seconds*slider.valueAsNumber/1000; };
+let followedTime, followedSolution;
+function follow(t) {
+  if (followedTime===t && solution===followedSolution) return;
+  followedTime=t;
+  followedSolution=solution;
+  const {path,times,seconds}=solution;
+  const pos = delta => scene.sample(path,clamp((t+delta)/seconds,0,1),times);
+  const target=pos(0);
+  // Use the last incoming direction while the grenade rests before activation.
+  let travel=add(pos(.06),pos(-.12),-1);
+  for (let i=path.length-1;i>0 && Math.hypot(...travel)<.1;i--) {
+    if (times[i]<=t) travel=add(target,path[i-1],-1);
+  }
+  travel=unit(travel);
+  const back=unit(add(travel,up,-.4)).map(x=>-x);
+  const distance=scene.hit(target,back);
+  eye=add(target,back,clamp((distance || 100)-5,3,92));
+  yaw=Math.atan2(-back[1],-back[0]);
+  pitch=-Math.asin(clamp(back[2],-.999,.999));
+}
+let last = performance.now();
+function frame(now) {
+  const dt=Math.min(.12,(now-last)/1000);
+  last=now;
+  if (playing) {
+    elapsed+=dt*Number(byId("speed").value);
+    if (elapsed>=solution.seconds+1.25) pause();
+  }
+  if (mode==="follow") follow(Math.min(elapsed,solution.seconds));
+  const forward=direction(yaw,pitch);
+  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  const move=add(add([0,0,axis("e","q")],forward,axis("w","s")),direction(yaw-Math.PI/2,0),axis("d","a"));
+  if (Math.hypot(...move)) {
+    if (mode!=="free") setMode("free");
+    eye=add(eye,unit(move),dt*(keys.has("shift")?1200:350));
+  }
+  const progress=solution?Math.min(1,elapsed/solution.seconds):null;
+  if (solution) {
+    slider.value=progress*1000;
+    byId("clock").textContent=(progress*solution.seconds).toFixed(2)+" s";
+  }
+  const point=i=>coords(i).every(Number.isFinite)?coords(i):null;
+  scene.draw({eye,forward,up,fov,a:point(0),b:point(1),kind:kind.value,progress,
+    path:solution?.path??[],times:solution?.times,bounces:solution?.bouncesXYZ??[],
+    timeAfterImpact:solution?Math.max(0,elapsed-solution.seconds):0});
+  requestAnimationFrame(frame);
+}
+window.onkeydown=e=>{
+  if (!scene || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input,select")) return;
+  const key=e.key.toLowerCase();
+  if (key==="r") home();
+  if (key===" " && solution && !e.repeat && !e.target.matches("button")) { e.preventDefault(); byId("play").click(); }
+  keys.add(key);
 };
-map.onpointerdown = e => {
-  if (!geometry || !e.isPrimary || e.button !== 0) return;
+window.onkeyup=e=>keys.delete(e.key.toLowerCase());
+window.onblur=()=>{ keys.clear(); drag=null; };
+map.onwheel=e=>{ e.preventDefault(); fov=clamp(fov+e.deltaY*.0009,.35,1.8); };
+map.onpointerdown=e=>{
+  if (!scene || !e.isPrimary || e.button!==0) return;
   map.setPointerCapture(e.pointerId);
-  drag = {x:e.offsetX, y:e.offsetY, center};
+  drag={x:e.offsetX,y:e.offsetY,yaw,pitch};
 };
-map.onpointermove = e => {
-  if (!geometry || !e.isPrimary) return;
-  if (drag) {
-    const dx = e.offsetX-drag.x, dy = e.offsetY-drag.y;
-    if (drag.moved || Math.hypot(dx,dy)>4) {
-      drag.moved = true;
-      center = [drag.center[0]-dx/scale,drag.center[1]+dy/scale];
-      render();
-    }
-  }
-  byId("cursor").textContent = world(e.offsetX,e.offsetY).map(Math.round).join(", ");
-};
-map.onpointercancel = () => drag = null;
-map.onpointerup = e => {
+map.onpointermove=e=>{
   if (!drag || !e.isPrimary) return;
-  if (!drag.moved) {
-    world(e.offsetX,e.offsetY).forEach((n,i) => points[active].fields[i].value = n.toFixed(2));
-    if (!active) select(1);
+  const dx=e.offsetX-drag.x, dy=e.offsetY-drag.y;
+  if (!drag.moved && Math.hypot(dx,dy)<4) return;
+  drag.moved=true;
+  if (mode==="follow") setMode("free");
+  yaw=drag.yaw-dx*fov/map.clientHeight;
+  pitch=clamp(drag.pitch-dy*fov/map.clientHeight,-1.56,1.56);
+};
+map.onpointercancel=()=>drag=null;
+function put(index,values) {
+  values.forEach((v,i)=>points[index].fields[i].value=Number(v.toFixed(4)));
+}
+map.onpointerup=async e=>{
+  if (!drag || !e.isPrimary) return;
+  const moved=drag.moved;
+  drag=null;
+  if (moved || request || mode==="follow") return;
+  const i=active;
+  const scale=2*Math.tan(fov/2)/map.clientHeight;
+  const dx=(e.offsetX-map.clientWidth/2)*scale, dy=(map.clientHeight/2-e.offsetY)*scale;
+  const ray=unit(add(add(direction(yaw,pitch),direction(yaw-Math.PI/2,0),dx),direction(yaw,pitch+Math.PI/2),dy));
+  request=new AbortController();
+  const {signal}=request;
+  try {
+    const data=await json("/api/pick"+mapQuery,{method:"POST",signal,headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({eye,direction:ray,point:i?"b":"a"})});
+    if (signal.aborted) return;
+    put(i,data.position);
+    select(1);
     reset();
-  }
-  drag = null;
+  } catch(err) {
+    if (!signal.aborted) message.textContent=err.message;
+  } finally { if (!signal.aborted) request=null; }
 };
 function reset() {
   request?.abort();
-  request = null;
-  path = [];
+  request=null;
+  pause();
+  elapsed=0;
+  solution=null;
+  if (mode!=="free") setMode("free");
   results.replaceChildren();
-  if (geometry) {
-    byId("solve").disabled = false;
-    message.textContent = "Set both points and check heights before solving.";
-  }
-  render();
+  byId("follow").disabled=true;
+  byId("aim").disabled=!scene || !coords(0).every(Number.isFinite);
+  byId("tips").hidden=false;
+  byId("transport").hidden=true;
+  byId("solve").disabled=!scene || !form.checkValidity();
+  message.textContent=byId("solve").disabled?"Click the ground to set "+(active?"B.":"A."):"";
+}
+
+function choose(candidate) {
+  solution=candidate;
+  elapsed=0;
+  byId("follow").disabled=false;
+  byId("tips").hidden=true;
+  byId("transport").hidden=false;
+  if (mode==="aim") setMode("aim");
+  play();
 }
 form.oninput = reset;
 async function json(url,options) {
@@ -180,20 +217,19 @@ async function json(url,options) {
 function addResult(solution,index) {
   const {pitch,yaw,error,label} = solution;
   const button = document.createElement("button");
-  button.textContent = (index+1) + " · " + (label || "Lineup");
+  button.textContent = (index+1) + " · " + label + " · " + solution.bounces + (solution.bounces===1?" bounce":" bounces");
   const detail = document.createElement("small");
   detail.textContent = "Pitch " + pitch.toFixed(2) + "° · Yaw " + yaw.toFixed(2) + "° · Δ " + error.toFixed(1);
   button.append(detail);
   button.onclick = () => {
     for (const row of results.children) row.setAttribute("aria-pressed", String(row === button));
-    path = solution.path;
-    render();
+    choose(solution);
   };
   results.append(button);
 }
 form.onsubmit = async e => {
   e.preventDefault();
-  if (!geometry || request) return;
+  if (!scene || request) return;
   reset();
   request = new AbortController();
   const {signal} = request;
@@ -217,27 +253,42 @@ form.onsubmit = async e => {
     }
   }
 };
-json("/api/map" + mapQuery).then(data => {
+json("/api/map" + mapQuery).then(async data => {
   const level = byId("level");
   level.replaceChildren(...data.maps.map(m => new Option(m.slice(3), m)));
   level.value = data.map;
   level.disabled = false;
   level.onchange = () => { location.search = "?map=" + encodeURIComponent(level.value); };
-  const shape = new Path2D();
-  for (const [x,y,u,v] of data.lines) {
-    shape.moveTo(x,y);
-    shape.lineTo(u,v);
+  document.title=data.map+" · CS2 Grenade Simulator";
+  start=data;
+  home();
+  const base="/visual/"+data.map+"/";
+  const status=text=>byId("loading").textContent=text;
+  const begin=Date.now();
+  byId("loadTitle").textContent="Preparing "+data.map.slice(3);
+  while (true) {
+    const response=await fetch(base+"ready");
+    if (response.status===204) break;
+    if (response.status!==202) throw new Error((await response.json()).error||response.statusText);
+    status("Extracting models and textures from your local game. The first visit can take several minutes. "+Math.round((Date.now()-begin)/1000)+" s");
+    await new Promise(resolve=>setTimeout(resolve,1200));
   }
-  bounds = data.bounds;
-  geometry = shape;
-  document.title = data.map + ' · CS2 Grenade Simulator';
-  data.spawn.forEach((v,i) => points[0].fields[i].value = v);
-  points[1].fields[2].value = data.spawn[2];
-  select(1);
-  byId("cursor").textContent = "X, Y";
-  fit();
+  scene=await createScene(map,base,status);
+  if (data.map!=="de_dust2") {
+    // Look into open space rather than a nearby spawn wall.
+    const headings=Array.from({length:12},(_,i)=>yaw+i*Math.PI/6);
+    const scores=headings.map(y=>[-.3,0,.3].reduce((total,d)=>
+      total+Math.min(scene.hit(eye,direction(y+d,-.08))??1200,1200),0));
+    yaw=headings[scores.indexOf(Math.max(...scores))];
+    start.spawnYaw=yaw/rad;
+  }
+  select(0);
+  byId("loader").hidden=true;
   reset();
-}).catch(error => {
-  byId("cursor").textContent = "Map unavailable";
-  message.textContent = error.message;
+  requestAnimationFrame(frame);
+}).catch(error=>{
+  byId("loadTitle").textContent="Could not open this map";
+  byId("loading").textContent=error.message;
+  byId("loader").querySelector("progress").hidden=true;
+  console.error(error);
 });

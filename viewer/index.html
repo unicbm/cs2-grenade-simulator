@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>CS2 Grenade Simulator · Lineup planner</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <header>
@@ -17,23 +18,27 @@
     <a href="https://github.com/unicbm/cs2-grenade-simulator">Source ↗</a>
   </header>
   <main>
-    <section class="plot">
-      <div class="scene">
-        <canvas id="map" aria-label="Top view. Click to place the selected point or enter coordinates in the form."></canvas>
-        <div class="tools">
-          <button id="plus" aria-label="Zoom in">+</button>
-          <button id="minus" aria-label="Zoom out">−</button>
-          <button id="fit">Fit</button>
-        </div>
-        <output id="cursor">Loading map…</output>
+    <section class="scene">
+      <canvas id="map" tabindex="0" aria-label="3D map"></canvas>
+      <div id="loader"><div><strong id="loadTitle">Opening map</strong><p id="loading">Reading local CS2 files…</p><progress></progress></div></div>
+      <div class="tools">
+        <button id="free" aria-pressed="true">Free fly</button>
+        <button id="aim" disabled>First person</button>
+        <button id="follow" disabled>Follow</button>
+        <button id="home">Reset view</button>
       </div>
-      <div class="profile">
-        <h2>Flight profile <span>Height vs. horizontal travel · units</span></h2>
-        <canvas id="profile" aria-label="Vertical flight path"></canvas>
+      <div id="reticle" hidden></div>
+      <div id="tips">Drag to look · WASD move · Q/E down/up · Shift fast · Wheel zoom</div>
+      <div id="transport" hidden>
+        <button id="play">Play</button>
+        <input id="time" aria-label="Flight time" type="range" min="0" max="1000" value="0">
+        <output id="clock">0.00 s</output>
+        <select id="speed" aria-label="Replay speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select>
       </div>
     </section>
     <aside>
       <form id="planner">
+        <h2>Lineup planner</h2>
         <label for="kind">Grenade</label>
         <select id="kind">
           <option value="smoke">Smoke</option>
@@ -42,10 +47,10 @@
           <option value="molotov">Molotov</option>
         </select>
         <div id="points"></div>
-        <p>Click the map to set X and Y. Set Z manually for each level. Drag to pan, scroll to zoom.</p>
+        <p>Select A or B, then click a surface. Height is set automatically.</p>
         <button id="solve" disabled>Find lineups</button>
       </form>
-      <p id="status" role="status">Waiting for geometry…</p>
+      <p id="status" role="status"></p>
       <div id="results"></div>
       <footer>Static simulation · Verify throws in game<br><a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></footer>
     </aside>
