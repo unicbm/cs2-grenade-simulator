@@ -32,11 +32,12 @@ Console.WriteLine($"{flight.EndReason} at {flight.Position} after {flight.Second
 
 Physics uses half-tick steps at 64 ticks/s, launch correction, hull sweeps, collision response and grenade-specific detonation rules. These are approximate models informed by observations of CS2 behavior. Moving players, changing doors, breakable entities and exact volumetric smoke propagation are outside the model. Verify lineups in game after map or game updates. The tests include synthetic collision worlds. They do not certify live accuracy.
 
-## Rebuild the Windows portable ZIP
+## Build the Windows executable
 
-After bootstrapping the repository, run these commands from the root with Python 3.11+ and the .NET 10 SDK.
+After bootstrapping the repository, run the following command from the root.
 
 ```powershell
-dotnet publish src/Cs2Grenades -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o bin/portable
-python package.py bin/portable cs2-grenade-simulator-win-x64.zip
+dotnet publish src/Cs2Grenades -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o bin/portable
 ```
+
+Distribute `bin/portable/Cs2Grenades.exe` with a link to its corresponding source. The embedded notices in `viewer/licenses.txt` cover the bundled dependencies. Review them when updating packages or the runtime.

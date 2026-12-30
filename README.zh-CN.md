@@ -6,7 +6,7 @@
 
 ## Windows x64 便携版
 
-[下载便携版 ZIP](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/cs2-grenade-simulator-win-x64.zip)，完整解压后双击 `Cs2Grenades.exe`。浏览器会自动打开，使用时请保持启动窗口开启。需要安装 CS2，已内置 .NET 运行时。
+[下载 Cs2Grenades.exe](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/Cs2Grenades.exe)，双击即可启动。浏览器会自动打开，使用时请保持启动窗口开启。需要安装 CS2，已内置 .NET 运行时。
 
 ## 从源码构建
 

@@ -16,10 +16,10 @@ public sealed partial class BotService
         var req = context.Request;
         var res = context.Response;
         string path = req.Url!.AbsolutePath;
-        if (req.HttpMethod == "GET" && path is "/" or "/index.html" or "/app.js" or "/style.css")
+        if (req.HttpMethod == "GET" && path is "/" or "/index.html" or "/app.js" or "/style.css" or "/licenses.txt")
         {
             string file = path == "/" ? "index.html" : path[1..];
-            res.ContentType = file switch { "app.js" => "text/javascript", "style.css" => "text/css", _ => "text/html; charset=utf-8" };
+            res.ContentType = file switch { "licenses.txt" => "text/plain; charset=utf-8", "app.js" => "text/javascript", "style.css" => "text/css", _ => "text/html; charset=utf-8" };
             res.Headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'";
             using var data = typeof(BotService).Assembly.GetManifestResourceStream("viewer/" + file)
                 ?? throw new InvalidOperationException($"Missing viewer asset: {file}");

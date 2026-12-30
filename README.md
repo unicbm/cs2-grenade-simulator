@@ -6,7 +6,7 @@ Pick a starting point and a target to find smoke, Molotov, HE and flashbang line
 
 ## Windows x64
 
-[Download the portable ZIP](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/cs2-grenade-simulator-win-x64.zip). Extract the entire archive and double-click `Cs2Grenades.exe`. Keep the console open while using the planner. CS2 must be installed. The .NET runtime is included.
+[Download Cs2Grenades.exe](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/Cs2Grenades.exe) and double-click it. Keep the console open while using the planner. CS2 must be installed. The .NET runtime is included.
 
 ## Build from source
 
