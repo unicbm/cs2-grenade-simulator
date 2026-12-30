@@ -21,10 +21,16 @@ public sealed partial class BotService
             string file = path == "/" ? "index.html" : path[1..];
             res.ContentType = file switch { "app.js" => "text/javascript", "style.css" => "text/css", _ => "text/html; charset=utf-8" };
             res.Headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'";
-            await Send(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "viewer", file)));
+            using var data = typeof(BotService).Assembly.GetManifestResourceStream("viewer/" + file)
+                ?? throw new InvalidOperationException($"Missing viewer asset: {file}");
+            res.ContentLength64 = data.Length;
+            await data.CopyToAsync(res.OutputStream);
             return true;
         }
         if ((req.HttpMethod, path) is not (("GET", "/api/map") or ("POST", "/api/solve"))) return false;
+        var map = req.QueryString["map"] ?? viewerMap;
+        if (!BotSolveRequest.SupportedMaps.Contains(map) || !File.Exists(Path.Combine(gameRoot, "maps", map + ".vpk")))
+            throw new ArgumentException("Map unavailable. Return to the home page to select another map.");
         Query? input = null;
         if (path == "/api/solve")
         {
@@ -43,12 +49,12 @@ public sealed partial class BotService
         try
         {
             body = await Task.Run(() => {
-                LoadMap(viewerMap);
+                LoadMap(map);
                 if (input == null) return mapPreview ??= Preview(arena!);
                 var origin = Point(input.A);
                 if (arena!.TryGround(origin.ToVector3(), out var grounded))
                     origin = Float3.From(grounded);
-                var query = new BotSolveRequest(viewerMap, input.Kind, origin, Point(input.B), 4096, 0).Query()
+                var query = new BotSolveRequest(map, input.Kind, origin, Point(input.B), 4096, 0).Query()
                     with { EndpointOnly = false, MaxSolutionsPerKind = 6 };
                 var result = new InverseSolver(world!, settings).Solve(query)[0];
                 return JsonSerializer.SerializeToUtf8Bytes(new {
@@ -87,6 +93,7 @@ public sealed partial class BotService
         }
         if (lines.Count == 0) throw new InvalidOperationException("Empty collision preview");
         return JsonSerializer.SerializeToUtf8Bytes(new {
+            maps = BotSolveRequest.SupportedMaps.Where(m => File.Exists(Path.Combine(gameRoot, "maps", m + ".vpk"))),
             map = scene.Summary.Map, spawn = new[] { spawn.X, spawn.Y, spawn.Z },
             lines = lines.Select(l => new[] { l.X,l.Y,l.U,l.V }),
             bounds = new[] { lines.Min(l=>l.X), lines.Min(l=>Math.Min(l.Y,l.V)), lines.Max(l=>l.U), lines.Max(l=>Math.Max(l.Y,l.V)) }

@@ -31,3 +31,12 @@ Console.WriteLine($"{flight.EndReason} at {flight.Position} after {flight.Second
 ## Accuracy and scope
 
 Physics uses half-tick steps at 64 ticks/s, launch correction, hull sweeps, collision response and grenade-specific detonation rules. These are approximate models informed by observations of CS2 behavior. Moving players, changing doors, breakable entities and exact volumetric smoke propagation are outside the model. Verify lineups in game after map or game updates. The tests include synthetic collision worlds. They do not certify live accuracy.
+
+## Rebuild the Windows portable ZIP
+
+After bootstrapping the repository, run these commands from the root with Python 3.11+ and the .NET 10 SDK.
+
+```powershell
+dotnet publish src/Cs2Grenades -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o bin/portable
+python package.py bin/portable cs2-grenade-simulator-win-x64.zip
+```

@@ -50,15 +50,23 @@ public sealed partial class BotService(string gameRoot, PhysicsSettings settings
         catch { next.Dispose(); throw; }
     }
 
-    public static async Task Run(string gameRoot, string initialMap, PhysicsSettings settings, int port, JsonSerializerOptions json)
+    public static async Task Run(string gameRoot, string initialMap, PhysicsSettings settings, int port, JsonSerializerOptions json, bool desktop = false)
     {
         if (port is < 1024 or > 65535 || !BotSolveRequest.SupportedMaps.Contains(initialMap)) throw new ArgumentException("Invalid bot service map/port");
         using var service = new BotService(gameRoot, settings, json);
         service.viewerMap = initialMap;
         service.LoadMap(initialMap);
         using var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/"); listener.Start();
-        Console.WriteLine($"CS2 Grenade Simulator: http://127.0.0.1:{port}/ ({initialMap})");
+        string url = $"http://127.0.0.1:{port}/";
+        listener.Prefixes.Add(url);
+        listener.Start();
+        Console.WriteLine($"CS2 Grenade Simulator: {url} ({initialMap})");
+        if (desktop)
+        {
+            Console.WriteLine("Keep this window open while using the planner. Close it to stop.");
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { Console.WriteLine($"Open {url} in your browser."); }
+        }
         while (listener.IsListening) _ = Handle(await listener.GetContextAsync());
 
         async Task Handle(HttpListenerContext context)

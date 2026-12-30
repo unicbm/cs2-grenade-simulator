@@ -4,7 +4,11 @@
 
 选好站位和目标点，就能搜索烟雾弹、燃烧瓶、手雷和闪光弹的投法，在浏览器中对比飞行轨迹。模拟器读取本地 CS2 地图，无需启动游戏或安装服务器插件。
 
-## 快速开始
+## Windows x64 便携版
+
+[下载便携版 ZIP](https://github.com/unicbm/cs2-grenade-simulator/releases/latest/download/cs2-grenade-simulator-win-x64.zip)，完整解压后双击 `Cs2Grenades.exe`。浏览器会自动打开，使用时请保持启动窗口开启。需要安装 CS2，已内置 .NET 运行时。
+
+## 从源码构建
 
 在 Windows 上安装 CS2、Git、PowerShell 7 和 .NET 10 SDK，然后在仓库根目录运行以下命令。
 

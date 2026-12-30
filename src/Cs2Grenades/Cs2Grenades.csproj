@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <Version>0.1.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -10,6 +11,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include='Tests' />
     <ProjectReference Include="../Geometry/Geometry.csproj" />
-    <Content Include="../../viewer/*" Link="viewer/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../viewer/*" LogicalName="viewer/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

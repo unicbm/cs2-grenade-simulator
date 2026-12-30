@@ -1,5 +1,8 @@
 "use strict";
 
+const selectedMap = new URLSearchParams(location.search).get("map");
+const mapQuery = selectedMap ? "?map=" + encodeURIComponent(selectedMap) : "";
+
 const byId = id => document.getElementById(id);
 const map = byId("map"), profile = byId("profile");
 const form = byId("planner"), results = byId("results"), message = byId("status");
@@ -197,7 +200,7 @@ form.onsubmit = async e => {
   byId("solve").disabled = true;
   message.textContent = "Searching…";
   try {
-    const {solutions,status} = await json("/api/solve", {
+    const {solutions,status} = await json("/api/solve" + mapQuery, {
       method:"POST", headers:{"Content-Type":"application/json"}, signal,
       body:JSON.stringify({a:coords(0),b:coords(1),kind:byId("kind").value})
     });
@@ -214,7 +217,12 @@ form.onsubmit = async e => {
     }
   }
 };
-json("/api/map").then(data => {
+json("/api/map" + mapQuery).then(data => {
+  const level = byId("level");
+  level.replaceChildren(...data.maps.map(m => new Option(m.slice(3), m)));
+  level.value = data.map;
+  level.disabled = false;
+  level.onchange = () => { location.search = "?map=" + encodeURIComponent(level.value); };
   const shape = new Path2D();
   for (const [x,y,u,v] of data.lines) {
     shape.moveTo(x,y);
