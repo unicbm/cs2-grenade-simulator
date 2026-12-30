@@ -8,6 +8,7 @@ const mapQuery = selectedMap ? "?map=" + encodeURIComponent(selectedMap) : "";
 const byId = id => document.getElementById(id);
 const map = byId("map");
 const form = byId("planner"), results = byId("results"), message = byId("status");
+let search = "pair", candidates = [], selected = null;
 let active = 0, scene, drag, request, solution, start;
 const points = ["A · Stand", "B · Target"].map((name, i) => {
   const group = document.createElement("div");
@@ -34,6 +35,32 @@ const points = ["A · Stand", "B · Target"].map((name, i) => {
   byId("fields").append(group);
   return {button, fields};
 });
+const panel=document.querySelector("aside");
+function fold(closed) {
+  panel.hidden=closed;
+  byId("expand").hidden=!closed;
+}
+byId("collapse").onclick=()=>fold(true);
+byId("expand").onclick=()=>fold(false);
+document.addEventListener("pointerlockchange",()=>{
+  document.body.classList.toggle("immersive",document.pointerLockElement===map);
+});
+const modes=Array.from(byId("modes").children);
+for(const tab of modes) tab.onclick=()=>{
+  if(search===tab.value) return;
+  if(selected && search==="reverse") put(0,selected.stand);
+  if(selected && search==="reach") put(1,selected.endpoint);
+  search=tab.value;
+  for(const item of modes) item.setAttribute("aria-pressed",String(item===tab));
+  points.forEach(({button,fields},i)=>{
+    const skip=search===(i?"reach":"reverse");
+    button.hidden=fields[0].closest(".row").hidden=skip;
+    for(const field of fields) field.disabled=skip;
+  });
+  text(byId("solve"),{pair:"Find lineups",reach:"Find landings",reverse:"Find stands"}[search]);
+  reset();
+  select(search==="reverse"||search==="pair"&&coords(0).every(Number.isFinite)?1:0);
+};
 function select(index) {
   active = index;
   if (scene && mode==="aim") setMode("free");
@@ -93,10 +120,10 @@ function setMode(value) {
   for (const name of ["free","aim","follow"]) byId(name).setAttribute("aria-pressed",String(name===mode));
   byId("reticle").hidden = mode!=="aim";
   if (mode==="aim") {
-    const origin=coords(0).every(Number.isFinite)?coords(0):start.spawn;
+    const origin=selected?.stand??(search!=="reverse"&&coords(0).every(Number.isFinite)?coords(0):start.spawn);
     eye=add(origin,up,64);
     if (!solution) {
-      const b=coords(1);
+      const b=search==="reach"?[NaN]:coords(1);
       if (b.every(Number.isFinite)) yaw=Math.atan2(b[1]-origin[1],b[0]-origin[0]);
       else if (!coords(0).every(Number.isFinite)) yaw=start.spawnYaw*rad;
       pitch=0;
@@ -176,8 +203,9 @@ function frame(now) {
     slider.value=progress*1000;
     byId("clock").textContent=(progress*solution.seconds).toFixed(2)+" s";
   }
-  const point=i=>coords(i).every(Number.isFinite)?coords(i):null;
-  scene.draw({eye,forward,up,fov,a:point(0),b:point(1),kind:solution?.kind??kind.value,progress,hands:player.hands(),
+  const point=i=>points[i].button.hidden?null:coords(i).every(Number.isFinite)?coords(i):null;
+  scene.draw({eye,forward,up,fov,a:selected?.stand??point(0),b:search==="reach"?selected?.endpoint:point(1),
+    pins:mode==="free"?candidates:null,reverse:search==="reverse",kind:solution?.kind??kind.value,progress,hands:player.hands(),
     path:solution?.path??[],times:solution?.times,bounces:solution?.bouncesXYZ??[],
     timeAfterImpact:solution?Math.max(0,elapsed-solution.seconds):0});
   requestAnimationFrame(frame);
@@ -219,7 +247,18 @@ map.onpointerup=async e=>{
   const moved=drag.moved;
   drag=null;
   if (moved || request || mode==="follow") return;
+  if (!e.shiftKey && candidates.length) {
+    let best=13,hit=null;
+    for (const entry of candidates) {
+      const pos=scene.project(entry.position);
+      if (!pos || pos[2]<24) continue;
+      const distance=Math.hypot(pos[0]-e.offsetX,pos[1]-e.offsetY);
+      if(distance<best){best=distance;hit=entry;}
+    }
+    if(hit){hit.activate();return;}
+  }
   const i=active;
+  map.classList.add("picking");
   const scale=2*Math.tan(fov/2)/map.clientHeight;
   const dx=(e.offsetX-map.clientWidth/2)*scale, dy=(map.clientHeight/2-e.offsetY)*scale;
   const ray=unit(add(add(direction(yaw,pitch),direction(yaw-Math.PI/2,0),dx),direction(yaw,pitch+Math.PI/2),dy));
@@ -230,19 +269,22 @@ map.onpointerup=async e=>{
       body:JSON.stringify({eye,direction:ray,point:i?"b":"a"})});
     if (signal.aborted) return;
     put(i,data.position);
-    select(1);
+    select(search==="reach"?0:1);
     reset();
   } catch(err) {
     if (!signal.aborted) text(message,err.message);
-  } finally { if (!signal.aborted) request=null; }
+  } finally { if (!signal.aborted) {request=null;map.classList.remove("picking");} }
 };
 function reset() {
+  map.classList.remove("picking");
   request?.abort();
   request=null;
   pause();
   elapsed=0;
   solution=null;
   if (mode!=="free") setMode("free");
+  candidates=[];
+  selected=null;
   results.replaceChildren();
   byId("follow").disabled=true;
   byId("aim").disabled=!scene;
@@ -253,11 +295,12 @@ function reset() {
   hint();
 }
 function hint() {
-  const missing=points.findIndex((_,i)=>!coords(i).every(Number.isFinite));
+  const missing=points.findIndex(({button},i)=>!button.hidden&&!coords(i).every(Number.isFinite));
   text(message,missing<0?"":missing===1?"Click a surface to set B.":"Click the ground to set A.");
 }
 
 function choose(candidate) {
+  selected=candidate;
   solution=candidate;
   elapsed=0;
   byId("follow").disabled=false;
@@ -269,6 +312,8 @@ function choose(candidate) {
 form.oninput=e=>{
   if(mode!=="aim" || e.target!==kind) return reset();
   player.equip();
+  candidates=[];
+  selected=null;
   results.replaceChildren();
   if (!solution?.kind) {
     pause();
@@ -296,6 +341,7 @@ function addResult(solution,index) {
     (index+1)+". "+(crouch?"蹲姿":"站立")+" · "+force+" · "+seconds.toFixed(2)+" 秒 · 反弹 "+bounces+" 次");
   const p=pitch.toFixed(2)+"°", y=yaw.toFixed(2)+"°", d=error.toFixed(1);
   text(detail,"Pitch "+p+" · Yaw "+y+" · Δ "+d,"俯仰 "+p+" · 朝向 "+y+" · 误差 "+d);
+  if(search==="reach") text(detail,"Pitch "+p+" · Yaw "+y,"俯仰 "+p+" · 朝向 "+y);
   button.append(title,detail);
   button.onclick = () => {
     for (const row of results.children) row.setAttribute("aria-pressed", String(row === button));
@@ -314,13 +360,26 @@ form.onsubmit = async e => {
   try {
     const {solutions,status} = await json("/api/solve" + mapQuery, {
       method:"POST", headers:{"Content-Type":"application/json"}, signal,
-      body:JSON.stringify({a:coords(0),b:coords(1),kind:byId("kind").value})
+      body:JSON.stringify({mode:search,a:search==="reverse"?null:coords(0),b:search==="reach"?null:coords(1),kind:byId("kind").value})
     });
     if (signal.aborted) return;
-    solutions.forEach(addResult);
-    if (solutions.length) text(message,"Lineups · "+solutions.length,"找到 "+solutions.length+" 种投法");
-    else text(message,status === "no_valid_origin" ? "Invalid stance. Move A or check its height." : "No lineup within budget. Check heights or move A.");
-    results.firstElementChild?.click();
+    candidates=search==="pair"?[]:solutions.map((solution,index)=>({
+      position:search==="reverse"?solution.stand:solution.endpoint,
+      activate:()=>{
+        if(search==="reach"){
+          results.replaceChildren();
+          addResult(solution,index);
+          results.firstElementChild.click();
+        } else results.children[index].click();
+      }
+    }));
+    if(search!=="reach") solutions.forEach(addResult);
+    const n=solutions.length;
+    if(search==="reach" && n) text(message,n+" samples · Click an amber dot",n+" 个采样落点 · 点击橙点回放");
+    else if(search==="reverse" && n) text(message,n+" stands · Click a green dot",n+" 个候选站位 · 点击绿点回放");
+    else if (n) text(message,"Lineups · "+solutions.length,"找到 "+solutions.length+" 种投法");
+    else text(message,search==="reverse"?"No stands found. Try another target.":search==="reach"?"No landings found. Move A.":status === "no_valid_origin" ? "Invalid stance. Move A or check its height." : "No lineup within budget. Check heights or move A.");
+    if(search==="pair") results.firstElementChild?.click();
   } catch (error) {
     if (!signal.aborted) text(message,error.message);
   } finally {
@@ -372,7 +431,7 @@ json("/api/map" + mapQuery).then(async data => {
     yaw=headings[scores.indexOf(Math.max(...scores))];
     start.spawnYaw=yaw/rad;
   }
-  select(0);
+  select(search==="reverse"?1:0);
   byId("loader").hidden=true;
   reset();
   requestAnimationFrame(frame);

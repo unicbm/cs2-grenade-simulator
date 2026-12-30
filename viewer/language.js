@@ -1,4 +1,8 @@
 const zh = {
+  "Planner":"投法","Hide planner":"收起面板","Lineup planner":"投法规划",
+  "Find landings":"可达落点","Find stands":"反查站位",
+  "No stands found. Try another target.":"未找到可用站位，请尝试其他目标。",
+  "No landings found. Move A.":"未找到可达落点，请调整站位。",
   "CS2 Grenade Simulator":"CS2 道具模拟器", "Map":"地图", "3D map":"三维地图",
   "Source ↗":"源码 ↗", "Loading…":"加载中…", "Opening map":"正在打开地图",
   "Reading local CS2 files…":"正在读取本地 CS2 文件…", "Free fly":"自由视角",
@@ -36,7 +40,7 @@ export function text(node,en,cn) {
 }
 export function languages(update) {
   const button=document.getElementById("language");
-  for(const node of document.querySelectorAll("h1,header a,option,.tools button,#tips,#play,#loadTitle,#loading,label[for],summary,#solve,footer span,footer a")) {
+  for(const node of document.querySelectorAll("h1,#expand,.heading strong,header a,option,.tools button,#tips,#play,#loadTitle,#loading,label[for],summary,#solve,footer span,footer a")) {
     text(node,node.textContent);
   }
   const labels=Array.from(document.querySelectorAll("[aria-label]"),n=>[n,n.getAttribute("aria-label")]);

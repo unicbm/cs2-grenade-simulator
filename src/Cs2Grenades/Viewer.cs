@@ -8,7 +8,7 @@ namespace Cs2Grenades;
 public sealed partial class BotService
 {
     string viewerMap = "";
-    sealed record Query(float[] A, float[] B, string Kind);
+    sealed record Query(float[]? A, float[]? B, string Kind, string Mode = "pair");
 
     async Task<bool> ServeViewer(HttpListenerContext context)
     {
@@ -61,7 +61,8 @@ public sealed partial class BotService
         else if (path == "/api/solve")
         {
             input = await JsonSerializer.DeserializeAsync<Query>(req.InputStream, json) ?? throw new ArgumentException("Missing query");
-            if (input.A is not { Length: 3 } || input.B is not { Length: 3 }) throw new ArgumentException("Expected XYZ coordinates");
+            if (input.Mode is not ("pair" or "reach" or "reverse")) throw new ArgumentException("Unknown search mode");
+            if ((input.Mode != "reverse" && !Valid(input.A)) || (input.Mode != "reach" && !Valid(input.B))) throw new ArgumentException("Expected XYZ coordinates");
         }
         res.ContentType = "application/json";
         if (!await gate.WaitAsync(0))
@@ -78,12 +79,14 @@ public sealed partial class BotService
                 if (practice != null) return Practice(practice);
                 if (pick != null) return Pick(arena!, pick);
                 if (input == null) return MapInfo(arena!);
-                var origin = Point(input.A);
-                if (arena!.TryGround(origin.ToVector3(), out var grounded))
+                var reverse = input.Mode == "reverse";
+                var origin = Point(reverse ? input.B! : input.A!);
+                if (!reverse && arena!.TryGround(origin.ToVector3(), out var grounded))
                     origin = Float3.From(grounded);
-                var query = new BotSolveRequest(map, input.Kind, origin, Point(input.B), 4096, 0).Query()
+                if (input.Mode == "reach") return Reach(origin, input.Kind);
+                var query = new BotSolveRequest(map, input.Kind, origin, Point(input.B!), 4096, 0).Query()
                     with { EndpointOnly = false, MaxSolutionsPerKind = 6 };
-                var result = new InverseSolver(world!, settings).Solve(query)[0];
+                var result = reverse ? ReverseSearch.Solve(arena!, world!, settings, query) : new InverseSolver(world!, settings).Solve(query)[0];
                 return JsonSerializer.SerializeToUtf8Bytes(new {
                     liveValidated = false, result.Status, result.Evaluations,
                     solutions = result.Solutions.Select(s => Playback(result.Kind, s))
@@ -94,6 +97,7 @@ public sealed partial class BotService
         await Send(body);
         return true;
 
+        static bool Valid(float[]? v) => v is { Length: 3 } && v.All(x => Math.Abs(x) <= 65536);
         static Float3 Point(float[] a) => new(a[0], a[1], a[2]);
         async Task Send(byte[] bytes)
         {

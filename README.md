@@ -10,7 +10,9 @@ Pick a starting point and a target to find smoke, Molotov, HE and flashbang line
 
 ## Plan a throw
 
-Switch between English and 简体中文 in the top right without losing the current view or lineups. The first visit builds a 3D scene from your installed map. Allow several minutes and a few GB of temporary space. Later visits use the local cache in `%LOCALAPPDATA%\Cs2Grenades\maps`. Use a browser with WebGL 2 enabled.
+Switch between English and 简体中文 in the top left without losing the current view or lineups. The first visit builds a 3D scene from your installed map. Allow several minutes and a few GB of temporary space. Later visits use the local cache in `%LOCALAPPDATA%\Cs2Grenades\maps`. Use a browser with WebGL 2 enabled.
+
+Use **A → ?** to sample throws from A. Click an amber dot to replay a landing. Use **? → B** to search for stands around B. Click a numbered green marker to view the throw. These searches sample a limited set of throws and positions. Shift-click to pick through markers.
 
 1. Click a floor for **A** and a target surface for **B**. Select either letter to move that point.
 2. Choose a grenade and select **Find lineups**. Click a result to replay its flight.

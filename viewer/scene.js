@@ -497,7 +497,7 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
     // WebGL frame until the view, trajectory, canvas size or a texture changes.
     const key=[state.hands?.clock,state.hands?.kind,state.hands?.phase,state.eye,state.forward,state.up,state.fov,a,b,progress,kind,timeAfterImpact,
       canvas.clientWidth,canvas.clientHeight,window.devicePixelRatio,textureRevision].join('|');
-    if(key===lastKey&&(!path?.length&&!last?.path?.length||path===last?.path))return;
+    if(state.pins===last?.pins&&key===lastKey&&(!path?.length&&!last?.path?.length||path===last?.path))return;
     lastKey=key;
     last=state;
     eye=state.eye;front=unit(state.forward);right=unit(cross(front,state.up));vertical=cross(right,front);
@@ -529,7 +529,23 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
       const p=project(sample(path,progress,times));
       if(p)disc(p[0],p[1],6,'#fff8b0',true);
     }
-    marker(a,'A','#56e7c7');marker(b,'B','#ffb760');
+    if(state.pins) for(const [i,{position}] of state.pins.entries()){
+      const at=project(position);
+      if(!at || at[2]<24) continue;
+      const [x,y]=at;
+      ctx.save();
+      if(state.reverse){
+        if(position===a) disc(x,y,14,'white',true);
+        disc(x,y,10,'#56e7c7',true);
+        ctx.fillStyle='#092023';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(String(i+1),x,y);
+      } else {
+        if(path.length) ctx.globalAlpha=.5;
+        disc(x,y,4,'#ffb760',true);
+      }
+      ctx.restore();
+    }
+    if(!state.reverse || !state.pins?.length) marker(a,'A','#56e7c7');marker(b,'B','#ffb760');
   }
   function dispose(){
     hands?.dispose();

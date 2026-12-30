@@ -11,14 +11,32 @@
 body,h1,p { margin:0 }
 body { background:var(--paper) }
 header,.tools,#transport,#points,.row { display:flex; align-items:center }
-header { height:54px; padding:0 20px; gap:20px; border-bottom:1px solid var(--line) }
+body { overflow:hidden }
+main,.scene { width:100%; height:100dvh }
+header,aside,#expand,.tools,#transport {
+  position:absolute; border-radius:12px; background:#fffffff2;
+  box-shadow:0 3px 18px #1018201c,0 0 0 1px #1018200d;
+  backdrop-filter:blur(14px);
+}
+header,aside,#expand { z-index:5; top:16px }
+header { left:16px; gap:14px; padding:6px 14px; height:42px }
+aside,#expand { right:16px }
+aside { width:276px; max-width:calc(100% - 32px); max-height:calc(100dvh - 32px);
+  padding:14px 16px; overflow:auto; scrollbar-width:thin }
+.heading,.item,#modes { display:flex; align-items:center; justify-content:space-between }
+.heading { margin-bottom:10px }
+.heading strong { font-weight:620; font-size:15px }
+#collapse { border:0; font-size:20px; padding:0 6px; line-height:24px }
+#modes { padding:3px; background:#1924320c; border-radius:9px }
+#modes button { flex:1; border:none; padding:6px 0; font-weight:600 }
+#modes button[aria-pressed=true] { background:white; box-shadow:0 1px 4px #0002 }
+#modes button:hover,#collapse:hover { background:#00000008 }
+.immersive :is(aside,header,#expand,.tools,#transport) { display:none }
 h1 { font-size:16px; font-weight:620; letter-spacing:-.35px }
 #language { margin-left:auto; border:0; padding:5px 0 }
 header a,#language { color:var(--sub); font-size:13px; white-space:nowrap }
 a { color:inherit; text-decoration:none }
 a:hover,#language:hover { color:black; text-decoration:underline }
-main { display:grid; grid-template-columns:minmax(0,1fr) 296px; height:calc(100dvh - 54px) }
-aside { display:flex; flex-direction:column; padding:22px 20px 14px; overflow:auto; border-left:1px solid var(--line) }
 button,input,select {
   font:inherit;
   color:inherit;
@@ -36,35 +54,37 @@ select { background:white }
 #level { padding:4px 8px; font-weight:500; border-color:transparent; background:#f4f5f5 }
 label,summary,footer,#status,small { color:var(--sub); font-size:13px }
 #kind,#solve,#results button { width:100% }
-#kind { margin:6px 0 16px }
+.item { margin:12px 0 }
+#kind { width:70%; padding:6px 9px }
 #points { gap:7px }
 #points button { flex:1; white-space:nowrap; font-size:13px; padding:8px 3px }
 #points button[aria-pressed=true] { border-color:var(--ink); font-weight:600 }
 #points button[data-set=true]::before { content:""; display:inline-block; width:7px; height:7px; background:#269e87; border-radius:50%; margin-right:6px }
 #points button+button[data-set=true]::before { background:#d5872b }
-details { margin:12px 0 18px }
+details { margin:10px 0 12px }
 .row { gap:4px; margin-top:8px; font-size:12px }
 .row label { flex:1; min-width:0; font-size:11px }
 .row input { display:block; width:100%; padding:5px; font-size:12px; appearance:textfield }
 input::-webkit-inner-spin-button { appearance:none }
 #solve { background:var(--ink); color:white; font-weight:550; padding:10px }
 #solve:enabled:hover { background:#383b3f }
-#status { margin:15px 0 9px }
-#results button { text-align:left; border:0; border-top:1px solid var(--line); border-radius:0; padding:12px 8px; font-size:13px }
+#status { margin:10px 0 0 }
+#results:not(:empty) { margin-top:10px }
+#results button { text-align:left; border:0; border-top:1px solid var(--line); border-radius:0; padding:9px 7px; font-size:13px }
 #results button:hover { background:#f8f8f8 }
 #results button[aria-pressed=true] { box-shadow:inset 2px 0 var(--ink); background:#f4f5f5 }
 #results small { display:block; font-size:12px; margin-top:4px; font-variant-numeric:tabular-nums }
-footer { margin-top:auto; padding-top:22px; font-size:12px }
+footer { margin-top:auto; padding-top:12px; font-size:12px }
 footer a { text-decoration:underline }
 .scene { position:relative; isolation:isolate; overflow:hidden; background:#f5f5f4 }
 #map { width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; outline:none }
 .tools,#tips,#transport,#loader,#reticle { position:absolute; z-index:3 }
 .tools,#transport { background:#fffffff5; border-radius:8px; box-shadow:0 1px 5px #0002; padding:4px }
-.tools { top:16px; left:16px; gap:2px }
+.tools { top:68px; left:16px; gap:2px }
 .tools button,#transport button,#speed { border:0; font-size:13px; padding:6px 11px }
 .tools button[aria-pressed=true] { background:var(--ink); color:white }
 .tools button:enabled:not([aria-pressed=true]):hover,#play:hover { background:#eee }
-#tips,#transport { left:50%; bottom:16px; transform:translateX(-50%); max-width:96%; width:max-content }
+#tips,#transport { left:clamp(266px,50%,calc(100% - 562px)); bottom:16px; transform:translateX(-50%); max-width:96%; width:max-content }
 #tips { font-size:12px; text-align:center; background:#191919bc; color:#fff; padding:6px 12px; border-radius:5px; pointer-events:none }
 #transport { width:500px; gap:10px }
 #play { min-width:66px }
@@ -76,23 +96,37 @@ footer a { text-decoration:underline }
 #loadTitle { font-size:18px }
 #loading { margin:10px auto 16px; color:var(--sub) }
 progress { width:190px; max-width:90%; height:4px; accent-color:#222 }
-@media(max-width:760px) {
-  main { grid-template-columns:100%; grid-template-rows:60dvh auto; height:auto }
+@media(max-width:850px) {
+  #tips,#transport { left:16px; transform:none; max-width:calc(100% - 324px); gap:4px }
+}
+@media(max-width:690px) {
   header { padding:0 10px; gap:6px }
-  h1 { font-size:14px }
-  header a { display:none }
+  h1 { display:none }
   #level { max-width:90px }
-  .tools { top:8px; left:8px }
-  .tools button { font-size:11px; padding:6px }
-  aside { padding:14px }
-  #transport { gap:4px }
+  .tools button { font-size:12px; padding:6px }
+  aside { top:118px; max-height:calc(100dvh - 198px); padding:12px }
+  #tips,#transport { max-width:calc(100% - 32px) }
+  #practice { top:auto!important; bottom:16px }
 }
 
 #practice {
   position:absolute; z-index:3; pointer-events:none; background:#191919bc;
   color:white; padding:6px 11px; border-radius:5px; font-size:12px;
 }
-#practice { top:64px; left:16px; font-variant-numeric:tabular-nums }
+#practice { top:118px; left:16px; font-variant-numeric:tabular-nums }
 #controls,#handError { color:var(--sub); font-size:12px; line-height:1.8; white-space:pre-line }
 #handError:not(:empty) { padding:8px 0 }
 #controls { border-top:1px solid var(--line); padding:10px 0 }
+
+body:has(aside[hidden]) :is(#tips,#transport) { left:50%; transform:translateX(-50%); max-width:96% }
+body:has(#loader:not([hidden])) :is(aside,#expand) { visibility:hidden }
+#results button { font-size:12px }
+#results button:not([aria-pressed=true]) small { display:none }
+#map.picking { cursor:progress }
+.immersive #practice { top:16px }
+@media(max-width:420px) {
+  header { left:8px; gap:3px; padding:0 6px }
+  #expand { right:8px }
+  .tools { left:8px }
+  .tools button { padding:6px 4px }
+}

@@ -50,6 +50,7 @@ public sealed partial class BotService
             || flight.Seconds != s.Seconds || flight.Bounces != s.Bounces)
             throw new InvalidOperationException("Trajectory replay diverged from the selected throw.");
         return new {
+            stand = XYZ(feet), endpoint = XYZ(flight.Position),
             s.Pitch, s.Yaw, s.Error, s.Feet, s.Strength, s.Crouch, s.Seconds, s.Bounces,
             label = $"{(s.Crouch ? "Crouch" : "Stand")} · {s.Strength:P0} · {s.Seconds:F2}s",
             trace.Path, trace.Times, bouncesXYZ = trace.BouncesXYZ, eye = XYZ(eye)
