@@ -15,6 +15,23 @@ public sealed partial class BotService
         var req = context.Request;
         var res = context.Response;
         string path = req.Url!.AbsolutePath;
+        const string prefix = "/viewmodel/";
+        if (req.HttpMethod == "GET" && path.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var name = path[prefix.Length..];
+            var resources = await HandModel.Load(gameRoot);
+            if (!resources.TryGetValue(name, out var bytes)) { res.StatusCode = 404; return true; }
+            res.Headers["Cache-Control"] = "no-store";
+            res.ContentType = Path.GetExtension(name) switch
+            {
+                ".json" => "application/json",
+                ".webp" => "image/webp",
+                ".png" => "image/png",
+                _ => "application/octet-stream"
+            };
+            await Send(bytes);
+            return true;
+        }
         bool script = path.EndsWith(".js", StringComparison.Ordinal) &&
             typeof(BotService).Assembly.GetManifestResourceInfo("viewer" + path) != null;
         if (req.HttpMethod == "GET" && (script || path is "/" or "/index.html" or "/style.css" or "/licenses.txt"))

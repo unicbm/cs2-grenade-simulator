@@ -1,7 +1,6 @@
 # Fetch only from the public upstream. Never reset a checkout with local changes.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '.vrf'
-$patch = Join-Path $PSScriptRoot 'vrf.patch'
 $revision = '409ee63ebdd364fea86196848da03e6e882dd274'
 if (-not (Test-Path -LiteralPath $root)) {
     git init -q $root
@@ -14,9 +13,12 @@ if (-not (Test-Path -LiteralPath $root)) {
 if ((git -C $root rev-parse HEAD) -ne $revision) {
     throw 'Unexpected .vrf revision. Move the existing checkout aside before retrying.'
 }
-git -C $root apply --reverse --check --quiet $patch
-if ($LASTEXITCODE) {
-    git -C $root apply $patch
-    if ($LASTEXITCODE) { throw 'Could not apply the collision and KV3 compatibility patch' }
+foreach ($name in 'vrf.patch', 'viewmodel.patch') {
+    $patch = Join-Path $PSScriptRoot $name
+    git -C $root apply --reverse --check --quiet $patch
+    if ($LASTEXITCODE) {
+        git -C $root apply $patch
+        if ($LASTEXITCODE) { throw "Could not apply $name" }
+    }
 }
 Write-Host "ValveResourceFormat $revision is ready."

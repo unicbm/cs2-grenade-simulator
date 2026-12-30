@@ -51,7 +51,7 @@ let eye, yaw, pitch, fov, mode = "free", playing = false, elapsed = 0;
 const direction = (y,p) => [Math.cos(y)*Math.cos(p),Math.sin(y)*Math.cos(p),Math.sin(p)];
 const kind = byId("kind"), slider = byId("time");
 const player=practice({
-  canvas:map,kind,
+  canvas:map,kind,timing:(k,p)=>scene.timing(k,p),
   send:input=>json("/api/practice"+mapQuery,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)}),
   view:()=>({yaw:yaw/rad,pitch:-pitch/rad}),
   look:(dx,dy)=>{ yaw-=dx*.002; pitch=clamp(pitch-dy*.002,-1.55,1.55); },
@@ -73,9 +73,12 @@ const player=practice({
     const speed=Math.round(Math.hypot(...s.velocity.slice(0,2)));
     const t=s.seconds.toFixed(2);
     const moving=speed>5, jumping=s.velocity[2]>5;
-    const stats=" · "+Math.round(s.strength*100)+"% · "+t;
-    text(message,(jumping?(moving?"Run jump":"Jump"):(moving?"Moving":"Standing"))+stats+" s",
-      (jumping?(moving?"跑跳投":"跳投"):(moving?"移动投掷":s.crouch?"蹲投":"站投"))+stats+" 秒");
+    const {en,cn}=kind.querySelector('option[value="'+s.kind+'"]').dataset;
+    const [power,force]=strengthLabel(s.strength);
+    const motion=jumping?(moving?"Run jump":"Jump"):(moving?"Moving":s.crouch?"Crouched":"Standing");
+    const action=jumping?(moving?"跑跳":"跳跃"):(moving?"移动":s.crouch?"蹲姿":"站立");
+    text(message,"Last: "+en+" · "+motion+" · "+power+" · "+t+" s",
+      "上一投："+cn+" · "+action+" · "+force+" · "+t+" 秒");
     play();
   },
   fail:e=>{setMode("free");text(message,e.message);}
@@ -174,7 +177,7 @@ function frame(now) {
     byId("clock").textContent=(progress*solution.seconds).toFixed(2)+" s";
   }
   const point=i=>coords(i).every(Number.isFinite)?coords(i):null;
-  scene.draw({eye,forward,up,fov,a:point(0),b:point(1),kind:kind.value,progress,
+  scene.draw({eye,forward,up,fov,a:point(0),b:point(1),kind:solution?.kind??kind.value,progress,hands:player.hands(),
     path:solution?.path??[],times:solution?.times,bounces:solution?.bouncesXYZ??[],
     timeAfterImpact:solution?Math.max(0,elapsed-solution.seconds):0});
   requestAnimationFrame(frame);
@@ -192,7 +195,7 @@ window.onkeydown=e=>{
 };
 window.onkeyup=e=>keys.delete(e.key.toLowerCase());
 window.onblur=()=>{ keys.clear(); drag=null; };
-map.onwheel=e=>{ e.preventDefault(); fov=clamp(fov+e.deltaY*.0009,.35,1.8); };
+map.onwheel=e=>{ e.preventDefault(); if(mode==="aim")return; fov=clamp(fov+e.deltaY*.0009,.35,1.8); };
 map.onpointerdown=e=>{
   if (mode==="aim" || !scene || !e.isPrimary || e.button!==0) return;
   map.setPointerCapture(e.pointerId);
@@ -263,21 +266,34 @@ function choose(candidate) {
   if (mode==="aim") setMode("aim");
   play();
 }
-form.oninput = reset;
+form.oninput=e=>{
+  if(mode!=="aim" || e.target!==kind) return reset();
+  player.equip();
+  results.replaceChildren();
+  if (!solution?.kind) {
+    pause();
+    solution=null;
+    byId("follow").disabled=byId("transport").hidden=true;
+    text(message,"");
+  }
+};
 async function json(url,options) {
   const response = await fetch(url, options);
   const data = await response.json();
   if (!response.ok || data.error) throw new Error(data.error || response.statusText);
   return data;
 }
+function strengthLabel(value) {
+  return value===0?["Soft","轻投"]:value===1?["Full","全力投"]:["Medium","中投"];
+}
 function addResult(solution,index) {
   const {pitch,yaw,error,crouch,strength,seconds,bounces} = solution;
   const button = document.createElement("button");
   const title=document.createElement("span"), detail=document.createElement("small");
-  const power=Math.round(strength*100)+"%";
+  const [power,force]=strengthLabel(strength);
   text(title,
     (index+1)+". "+(crouch?"Crouch":"Stand")+" · "+power+" · "+seconds.toFixed(2)+" s · "+bounces+(bounces===1?" bounce":" bounces"),
-    (index+1)+". "+(crouch?"蹲投":"站投")+" · "+power+" · "+seconds.toFixed(2)+" 秒 · 反弹 "+bounces+" 次");
+    (index+1)+". "+(crouch?"蹲姿":"站立")+" · "+force+" · "+seconds.toFixed(2)+" 秒 · 反弹 "+bounces+" 次");
   const p=pitch.toFixed(2)+"°", y=yaw.toFixed(2)+"°", d=error.toFixed(1);
   text(detail,"Pitch "+p+" · Yaw "+y+" · Δ "+d,"俯仰 "+p+" · 朝向 "+y+" · 误差 "+d);
   button.append(title,detail);
@@ -344,6 +360,10 @@ json("/api/map" + mapQuery).then(async data => {
     await new Promise(resolve=>setTimeout(resolve,1200));
   }
   scene=await createScene(map,base,status);
+  scene.prepareHands().catch(err=>{
+    console.error(err);
+    text(byId("handError"),"Hand models unavailable. Practice remains enabled.","手臂模型加载失败，仍可继续试投。");
+  });
   if (data.map!=="de_dust2") {
     // Look into open space rather than a nearby spawn wall.
     const headings=Array.from({length:12},(_,i)=>yaw+i*Math.PI/6);

@@ -1,0 +1,28 @@
+--- a/ValveResourceFormat/IO/GltfModelExporter.cs
++++ b/ValveResourceFormat/IO/GltfModelExporter.cs
+@@ -584,6 +584,25 @@
+             }
+         }
+ 
++        /// <summary>Decode a single rig and its textures without writing model files.</summary>
++        public ModelRoot ReadViewModel(string resourceName, VModel model)
++        {
++            if (SatelliteImages)
++            {
++                throw new InvalidOperationException("View model textures must be embedded.");
++            }
++
++            ModelRoot? result = null;
++            RunExport(() =>
++            {
++                var root = CreateModelRoot(resourceName, out var scene);
++                LoadModel(root, scene, model, resourceName, Matrix4x4.Identity, Vector4.One);
++                WaitForTexturesToExport();
++                result = root;
++            }, null, default);
++            return result!;
++        }
++
+         /// <summary>
+         /// Export a Valve VMDL to GLTF.
+         /// </summary>

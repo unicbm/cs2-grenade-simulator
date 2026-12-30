@@ -22,6 +22,8 @@ The map, lighting and effects are previews. A valid standing position may be unr
 
 Choose **First person** to start at A or the map spawn. Move with WASD, aim with the mouse, walk with Shift, crouch with C and jump with Space. Hold left or right mouse for a strong or soft throw, or both for medium strength. Release to throw. Press X for a jump throw, R to reset and Esc to use the controls. Click the scene to resume.
 
+Press 4 or scroll to cycle grenades without leaving practice. Use 6 for HE, 7 for flash, 8 for smoke and 0 for Molotov. Hold to pull the pin before releasing. X coordinates the jump with the throwing motion. The first-person rig and animations are read from local CS2 files in memory.
+
 Movement uses a 64 Hz static hull simulation. A throw inherits the simulated player velocity. Ladders, moving entities and exact live subtick input are outside this model. Automatic lineup search still tests stationary throws.
 
 ## Build from source

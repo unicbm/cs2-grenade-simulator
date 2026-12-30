@@ -88,9 +88,11 @@ progress { width:190px; max-width:90%; height:4px; accent-color:#222 }
   #transport { gap:4px }
 }
 
-#practice,#controls {
+#practice {
   position:absolute; z-index:3; pointer-events:none; background:#191919bc;
   color:white; padding:6px 11px; border-radius:5px; font-size:12px;
 }
 #practice { top:64px; left:16px; font-variant-numeric:tabular-nums }
-#controls { bottom:72px; left:50%; transform:translateX(-50%); width:max-content; max-width:95%; text-align:center }
+#controls,#handError { color:var(--sub); font-size:12px; line-height:1.8; white-space:pre-line }
+#handError:not(:empty) { padding:8px 0 }
+#controls { border-top:1px solid var(--line); padding:10px 0 }

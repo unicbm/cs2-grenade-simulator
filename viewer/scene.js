@@ -1,3 +1,4 @@
+import {createViewmodel} from "./viewmodel.js";
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const sub = (a,b) => a.map((v,i)=>v-b[i]);
 const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
@@ -268,6 +269,16 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
     return r;
   }
   const shaders=programs(gl);
+  let hands=null;
+  async function prepareHands(){
+    hands=await createViewmodel(gl);
+    textureRevision++;
+  }
+  // Keep input and release scheduling available on unsupported game builds.
+  function timing(kind,strength){
+    return hands?.timing(kind,strength) ?? {draw:.5,pull:kind==="molotov" ? .6 : .5,release:.1,
+      throw:.85,throwLead:0,drawRate:1,pullRate:1};
+  }
   onProgress('Loading local map materials…');
   const {materials,chunks:allChunks,vertexFloats}=await (await fetchFile('scene.json')).json();
   // Additive light-shaft quads have no opaque surface and cannot cast a shadow.
@@ -484,7 +495,7 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
     const {a,b,path,progress,kind,bounces,times,timeAfterImpact=0}=state;
     // The controls run on animation frames even while idle. Keep the composited
     // WebGL frame until the view, trajectory, canvas size or a texture changes.
-    const key=[state.eye,state.forward,state.up,state.fov,a,b,progress,kind,timeAfterImpact,
+    const key=[state.hands?.clock,state.hands?.kind,state.hands?.phase,state.eye,state.forward,state.up,state.fov,a,b,progress,kind,timeAfterImpact,
       canvas.clientWidth,canvas.clientHeight,window.devicePixelRatio,textureRevision].join('|');
     if(key===lastKey&&(!path?.length&&!last?.path?.length||path===last?.path))return;
     lastKey=key;
@@ -504,6 +515,9 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
     shadowPass();mapPass();
     drawLine(path);
     gl.depthMask(true);gl.disable(gl.BLEND);
+    if (hands && state.hands) {
+      hands.draw({...state.hands,eye,forward:front,up:vertical});
+    }
     if(Array.isArray(bounces)){
       for(const bounce of bounces){
         const at=project(typeof bounce==='number'?path[bounce]:bounce);
@@ -518,11 +532,12 @@ export async function createScene(canvas,baseUrl,onProgress=()=>{}){
     marker(a,'A','#56e7c7');marker(b,'B','#ffb760');
   }
   function dispose(){
+    hands?.dispose();
     last=null;cancelAnimationFrame(frame);abort.abort();textures.dispose();hud.remove();
     for(const {p} of Object.values(shaders))gl.deleteProgram(p);
     for(const buffer of [vbo,ibo,trail])gl.deleteBuffer(buffer);
     gl.deleteFramebuffer(fbo);gl.deleteTexture(depth);
     gl.deleteVertexArray(vao);gl.deleteVertexArray(traceVao);
   }
-  return {draw,dispose,project,hit,sample};
+  return {draw,dispose,project,hit,sample,prepareHands,timing};
 }
