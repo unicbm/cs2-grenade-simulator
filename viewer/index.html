@@ -10,11 +10,9 @@
 </head>
 <body>
   <header>
-    <h1><svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
-      <path d="M2 24Q10 -14 21 19Q27 6 32 24" fill="none" stroke="currentColor" stroke-width="3"/>
-      <circle cx="21" cy="20" r="4" fill="currentColor"/>
-    </svg>CS2 Grenade Simulator</h1>
+    <h1>CS2 Grenade Simulator</h1>
     <select id="level" aria-label="Map" disabled><option>Loading…</option></select>
+    <button id="language" type="button">简体中文</button>
     <a href="https://github.com/unicbm/cs2-grenade-simulator">Source ↗</a>
   </header>
   <main>
@@ -38,7 +36,6 @@
     </section>
     <aside>
       <form id="planner">
-        <h2>Lineup planner</h2>
         <label for="kind">Grenade</label>
         <select id="kind">
           <option value="smoke">Smoke</option>
@@ -47,12 +44,12 @@
           <option value="molotov">Molotov</option>
         </select>
         <div id="points"></div>
-        <p>Select A or B, then click a surface. Height is set automatically.</p>
+        <details><summary>Coordinates</summary><div id="fields"></div></details>
         <button id="solve" disabled>Find lineups</button>
       </form>
       <p id="status" role="status"></p>
       <div id="results"></div>
-      <footer>Static simulation · Verify throws in game<br><a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></footer>
+      <footer><span>Verify throws in game</span> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></footer>
     </aside>
   </main>
 </body>

@@ -1,3 +1,4 @@
+import {languages,tr,text} from "./language.js";
 import {createScene} from "./scene.js";
 
 const selectedMap = new URLSearchParams(location.search).get("map");
@@ -7,14 +8,15 @@ const byId = id => document.getElementById(id);
 const map = byId("map");
 const form = byId("planner"), results = byId("results"), message = byId("status");
 let active = 0, scene, drag, request, solution, start;
-const points = ["A · Throw position (feet)", "B · Target"].map((name, i) => {
+const points = ["A · Stand", "B · Target"].map((name, i) => {
   const group = document.createElement("div");
-  group.className = "point";
+  group.className = "row";
+  group.append(i?"B":"A");
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = name;
+  text(button,name);
   button.onclick = () => select(i);
-  group.append(button);
+  byId("points").append(button);
   const fields = ["X", "Y", "Z"].map(axis => {
     const label = document.createElement("label");
     label.textContent = axis;
@@ -28,11 +30,12 @@ const points = ["A · Throw position (feet)", "B · Target"].map((name, i) => {
     group.append(label);
     return field;
   });
-  byId("points").append(group);
+  byId("fields").append(group);
   return {button, fields};
 });
 function select(index) {
   active = index;
+  if (scene && !solution) hint();
   points.forEach(({button}, i) => button.setAttribute("aria-pressed", String(i === index)));
 }
 select(0);
@@ -71,13 +74,13 @@ function home() {
 }
 function pause() {
   playing=false;
-  byId("play").textContent="Play";
+  text(byId("play"),"Play");
 }
 function play() {
   if (!solution) return;
   if (elapsed>=solution.seconds) elapsed=0;
   playing=true;
-  byId("play").textContent="Pause";
+  text(byId("play"),"Pause");
 }
 byId("home").onclick=home;
 byId("free").onclick=()=>setMode("free");
@@ -179,7 +182,7 @@ map.onpointerup=async e=>{
     select(1);
     reset();
   } catch(err) {
-    if (!signal.aborted) message.textContent=err.message;
+    if (!signal.aborted) text(message,err.message);
   } finally { if (!signal.aborted) request=null; }
 };
 function reset() {
@@ -195,7 +198,12 @@ function reset() {
   byId("tips").hidden=false;
   byId("transport").hidden=true;
   byId("solve").disabled=!scene || !form.checkValidity();
-  message.textContent=byId("solve").disabled?"Click the ground to set "+(active?"B.":"A."):"";
+  points.forEach(({button},i)=>button.dataset.set=String(coords(i).every(Number.isFinite)));
+  hint();
+}
+function hint() {
+  const missing=points.findIndex((_,i)=>!coords(i).every(Number.isFinite));
+  text(message,missing<0?"":missing===1?"Click a surface to set B.":"Click the ground to set A.");
 }
 
 function choose(candidate) {
@@ -215,12 +223,16 @@ async function json(url,options) {
   return data;
 }
 function addResult(solution,index) {
-  const {pitch,yaw,error,label} = solution;
+  const {pitch,yaw,error,crouch,strength,seconds,bounces} = solution;
   const button = document.createElement("button");
-  button.textContent = (index+1) + " · " + label + " · " + solution.bounces + (solution.bounces===1?" bounce":" bounces");
-  const detail = document.createElement("small");
-  detail.textContent = "Pitch " + pitch.toFixed(2) + "° · Yaw " + yaw.toFixed(2) + "° · Δ " + error.toFixed(1);
-  button.append(detail);
+  const title=document.createElement("span"), detail=document.createElement("small");
+  const power=Math.round(strength*100)+"%";
+  text(title,
+    (index+1)+". "+(crouch?"Crouch":"Stand")+" · "+power+" · "+seconds.toFixed(2)+" s · "+bounces+(bounces===1?" bounce":" bounces"),
+    (index+1)+". "+(crouch?"蹲投":"站投")+" · "+power+" · "+seconds.toFixed(2)+" 秒 · 反弹 "+bounces+" 次");
+  const p=pitch.toFixed(2)+"°", y=yaw.toFixed(2)+"°", d=error.toFixed(1);
+  text(detail,"Pitch "+p+" · Yaw "+y+" · Δ "+d,"俯仰 "+p+" · 朝向 "+y+" · 误差 "+d);
+  button.append(title,detail);
   button.onclick = () => {
     for (const row of results.children) row.setAttribute("aria-pressed", String(row === button));
     choose(solution);
@@ -234,7 +246,7 @@ form.onsubmit = async e => {
   request = new AbortController();
   const {signal} = request;
   byId("solve").disabled = true;
-  message.textContent = "Searching…";
+  text(message,"Searching…");
   try {
     const {solutions,status} = await json("/api/solve" + mapQuery, {
       method:"POST", headers:{"Content-Type":"application/json"}, signal,
@@ -242,10 +254,11 @@ form.onsubmit = async e => {
     });
     if (signal.aborted) return;
     solutions.forEach(addResult);
-    message.textContent = solutions.length ? "Candidates · " + solutions.length : status === "no_valid_origin" ? "Invalid stance. Move A or check its height." : "No lineup within budget. Check heights or move A.";
+    if (solutions.length) text(message,"Lineups · "+solutions.length,"找到 "+solutions.length+" 种投法");
+    else text(message,status === "no_valid_origin" ? "Invalid stance. Move A or check its height." : "No lineup within budget. Check heights or move A.");
     results.firstElementChild?.click();
   } catch (error) {
-    if (!signal.aborted) message.textContent = error.message;
+    if (!signal.aborted) text(message,error.message);
   } finally {
     if (!signal.aborted) {
       request = null;
@@ -253,24 +266,32 @@ form.onsubmit = async e => {
     }
   }
 };
+function title() {
+  document.title=(start?start.map+" · ":"")+tr("CS2 Grenade Simulator");
+}
+languages(()=>{
+  title();
+  points.forEach(({button,fields})=>fields.forEach((field,i)=>field.setAttribute("aria-label",button.textContent+" "+"XYZ"[i])));
+});
 json("/api/map" + mapQuery).then(async data => {
   const level = byId("level");
   level.replaceChildren(...data.maps.map(m => new Option(m.slice(3), m)));
   level.value = data.map;
   level.disabled = false;
   level.onchange = () => { location.search = "?map=" + encodeURIComponent(level.value); };
-  document.title=data.map+" · CS2 Grenade Simulator";
   start=data;
+  title();
   home();
   const base="/visual/"+data.map+"/";
-  const status=text=>byId("loading").textContent=text;
+  const status=(en,cn)=>text(byId("loading"),en,cn);
   const begin=Date.now();
-  byId("loadTitle").textContent="Preparing "+data.map.slice(3);
+  text(byId("loadTitle"),"Preparing "+data.map.slice(3),"正在准备 "+data.map.slice(3));
   while (true) {
     const response=await fetch(base+"ready");
     if (response.status===204) break;
     if (response.status!==202) throw new Error((await response.json()).error||response.statusText);
-    status("Extracting models and textures from your local game. The first visit can take several minutes. "+Math.round((Date.now()-begin)/1000)+" s");
+    const seconds=Math.round((Date.now()-begin)/1000);
+    status("Extracting models and textures from your local game. The first visit can take several minutes. "+seconds+" s","正在从本机游戏提取模型和贴图，首次加载可能需要几分钟。已用 "+seconds+" 秒");
     await new Promise(resolve=>setTimeout(resolve,1200));
   }
   scene=await createScene(map,base,status);
@@ -287,8 +308,8 @@ json("/api/map" + mapQuery).then(async data => {
   reset();
   requestAnimationFrame(frame);
 }).catch(error=>{
-  byId("loadTitle").textContent="Could not open this map";
-  byId("loading").textContent=error.message;
+  text(byId("loadTitle"),"Could not open this map");
+  text(byId("loading"),error.message);
   byId("loader").querySelector("progress").hidden=true;
   console.error(error);
 });
