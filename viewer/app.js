@@ -1,3 +1,4 @@
+import {practice} from "./practice.js";
 import {languages,tr,text} from "./language.js";
 import {createScene} from "./scene.js";
 
@@ -35,6 +36,7 @@ const points = ["A · Stand", "B · Target"].map((name, i) => {
 });
 function select(index) {
   active = index;
+  if (scene && mode==="aim") setMode("free");
   if (scene && !solution) hint();
   points.forEach(({button}, i) => button.setAttribute("aria-pressed", String(i === index)));
 }
@@ -48,15 +50,57 @@ const keys = new Set(), up=[0,0,1];
 let eye, yaw, pitch, fov, mode = "free", playing = false, elapsed = 0;
 const direction = (y,p) => [Math.cos(y)*Math.cos(p),Math.sin(y)*Math.cos(p),Math.sin(p)];
 const kind = byId("kind"), slider = byId("time");
+const player=practice({
+  canvas:map,kind,
+  send:input=>json("/api/practice"+mapQuery,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)}),
+  view:()=>({yaw:yaw/rad,pitch:-pitch/rad}),
+  look:(dx,dy)=>{ yaw-=dx*.002; pitch=clamp(pitch-dy*.002,-1.55,1.55); },
+  pose:p=>{eye=p.eye;},
+  shot:s=>{
+    if (!s.detonated || !s.seconds) {
+      pause();
+      solution=null;
+      byId("follow").disabled=true;
+      byId("transport").hidden=true;
+      text(message,"Throw blocked. Move away from the wall.","出手受阻，请离开墙面后重试。");
+      return;
+    }
+    for (const row of results.children) row.setAttribute("aria-pressed","false");
+    solution=s;
+    elapsed=0;
+    byId("follow").disabled=false;
+    byId("transport").hidden=false;
+    const speed=Math.round(Math.hypot(...s.velocity.slice(0,2)));
+    const t=s.seconds.toFixed(2);
+    const moving=speed>5, jumping=s.velocity[2]>5;
+    const stats=" · "+Math.round(s.strength*100)+"% · "+t;
+    text(message,(jumping?(moving?"Run jump":"Jump"):(moving?"Moving":"Standing"))+stats+" s",
+      (jumping?(moving?"跑跳投":"跳投"):(moving?"移动投掷":s.crouch?"蹲投":"站投"))+stats+" 秒");
+    play();
+  },
+  fail:e=>{setMode("free");text(message,e.message);}
+});
 function setMode(value) {
+  if (value!=="aim") player.stop();
+  keys.clear();
+  drag=null;
+  byId("tips").hidden=value==="aim"||!!solution;
   mode = value;
   followedTime=null;
   for (const name of ["free","aim","follow"]) byId(name).setAttribute("aria-pressed",String(name===mode));
   byId("reticle").hidden = mode!=="aim";
   if (mode==="aim") {
-    eye = solution?.eye ?? add(coords(0),up,64);
+    const origin=coords(0).every(Number.isFinite)?coords(0):start.spawn;
+    eye=add(origin,up,64);
+    if (!solution) {
+      const b=coords(1);
+      if (b.every(Number.isFinite)) yaw=Math.atan2(b[1]-origin[1],b[0]-origin[0]);
+      else if (!coords(0).every(Number.isFinite)) yaw=start.spawnYaw*rad;
+      pitch=0;
+    }
     if (solution) { yaw=solution.yaw*rad; pitch=-solution.pitch*rad; }
     fov=74*rad;
+    player.begin(origin,!!solution?.crouch);
   }
 }
 function home() {
@@ -120,7 +164,7 @@ function frame(now) {
   const forward=direction(yaw,pitch);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   const move=add(add([0,0,axis("e","q")],forward,axis("w","s")),direction(yaw-Math.PI/2,0),axis("d","a"));
-  if (Math.hypot(...move)) {
+  if (mode!=="aim" && Math.hypot(...move)) {
     if (mode!=="free") setMode("free");
     eye=add(eye,unit(move),dt*(keys.has("shift")?1200:350));
   }
@@ -138,6 +182,10 @@ function frame(now) {
 window.onkeydown=e=>{
   if (!scene || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input,select")) return;
   const key=e.key.toLowerCase();
+  if (mode==="aim") {
+    if (key==="r" && !e.repeat) setMode("aim");
+    return;
+  }
   if (key==="r") home();
   if (key===" " && solution && !e.repeat && !e.target.matches("button")) { e.preventDefault(); byId("play").click(); }
   keys.add(key);
@@ -146,7 +194,7 @@ window.onkeyup=e=>keys.delete(e.key.toLowerCase());
 window.onblur=()=>{ keys.clear(); drag=null; };
 map.onwheel=e=>{ e.preventDefault(); fov=clamp(fov+e.deltaY*.0009,.35,1.8); };
 map.onpointerdown=e=>{
-  if (!scene || !e.isPrimary || e.button!==0) return;
+  if (mode==="aim" || !scene || !e.isPrimary || e.button!==0) return;
   map.setPointerCapture(e.pointerId);
   drag={x:e.offsetX,y:e.offsetY,yaw,pitch};
 };
@@ -194,7 +242,7 @@ function reset() {
   if (mode!=="free") setMode("free");
   results.replaceChildren();
   byId("follow").disabled=true;
-  byId("aim").disabled=!scene || !coords(0).every(Number.isFinite);
+  byId("aim").disabled=!scene;
   byId("tips").hidden=false;
   byId("transport").hidden=true;
   byId("solve").disabled=!scene || !form.checkValidity();
@@ -271,6 +319,7 @@ function title() {
 }
 languages(()=>{
   title();
+  player.describe();
   points.forEach(({button,fields})=>fields.forEach((field,i)=>field.setAttribute("aria-label",button.textContent+" "+"XYZ"[i])));
 });
 json("/api/map" + mapQuery).then(async data => {

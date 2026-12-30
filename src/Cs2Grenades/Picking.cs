@@ -44,37 +44,15 @@ public sealed partial class BotService
         var feet = s.Feet.ToVector3();
         var eye = feet + Vector3.UnitZ * world!.EyeHeight(feet, s.Crouch);
         var physics = new GrenadePhysics(world, settings);
-        List<float[]> path = [], bouncesXYZ = [];
-        List<float> times = [];
-        int contactStep = -1;
-        float remaining = 0;
-        var flight = physics.SimulateFromRelease(kind, s.ReleasePosition.ToVector3(), s.ReleaseVelocity.ToVector3(), step =>
-        {
-            float time = step.Seconds;
-            if (step.Contact is { } hit)
-            {
-                if (step.Step != contactStep) remaining = GrenadePhysics.Dt;
-                contactStep = step.Step;
-                remaining *= 1 - hit.Fraction;
-                time -= remaining;
-                bouncesXYZ.Add(XYZ(step.Position));
-            }
-            else if (step.Phase == "step" && step.Step % 4 != 0) return;
-            if (times.Count > 0 && time <= times[^1])
-            {
-                path[^1] = XYZ(step.Position);
-                return;
-            }
-            times.Add(time);
-            path.Add(XYZ(step.Position));
-        });
+        var trace = new PracticeThrow.ThrowTrace();
+        var flight = physics.SimulateFromRelease(kind, s.ReleasePosition.ToVector3(), s.ReleaseVelocity.ToVector3(), trace.Record);
         if (!flight.Detonated || flight.Position != s.DetonationPosition.ToVector3()
             || flight.Seconds != s.Seconds || flight.Bounces != s.Bounces)
             throw new InvalidOperationException("Trajectory replay diverged from the selected throw.");
         return new {
             s.Pitch, s.Yaw, s.Error, s.Feet, s.Strength, s.Crouch, s.Seconds, s.Bounces,
             label = $"{(s.Crouch ? "Crouch" : "Stand")} · {s.Strength:P0} · {s.Seconds:F2}s",
-            path, times, bouncesXYZ, eye = XYZ(eye)
+            trace.Path, trace.Times, bouncesXYZ = trace.BouncesXYZ, eye = XYZ(eye)
         };
     }
 }

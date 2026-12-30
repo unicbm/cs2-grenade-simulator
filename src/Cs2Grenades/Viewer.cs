@@ -28,15 +28,18 @@ public sealed partial class BotService
             await data.CopyToAsync(res.OutputStream);
             return true;
         }
-        if ((req.HttpMethod, path) is not (("GET", "/api/map") or ("POST", "/api/solve" or "/api/pick"))) return false;
+        if ((req.HttpMethod, path) is not (("GET", "/api/map") or ("POST", "/api/solve" or "/api/pick" or "/api/practice"))) return false;
         var map = req.QueryString["map"] ?? viewerMap;
         if (!BotSolveRequest.SupportedMaps.Contains(map) || !File.Exists(Path.Combine(gameRoot, "maps", map + ".vpk")))
             throw new ArgumentException("Map unavailable. Return to the home page to select another map.");
+        PracticeInput? practice = null;
         Query? input = null;
         PickQuery? pick = null;
         if (req.HttpMethod == "POST" && req.ContentLength64 is < 1 or > 8192)
             throw new ArgumentException("Invalid request size");
-        if (path == "/api/pick")
+        if (path == "/api/practice")
+            practice = await JsonSerializer.DeserializeAsync<PracticeInput>(req.InputStream, json) ?? throw new ArgumentException("Missing practice input.");
+        else if (path == "/api/pick")
             pick = await JsonSerializer.DeserializeAsync<PickQuery>(req.InputStream, json) ?? throw new ArgumentException("Missing camera ray");
         else if (path == "/api/solve")
         {
@@ -55,6 +58,7 @@ public sealed partial class BotService
         {
             body = await Task.Run(() => {
                 LoadMap(map);
+                if (practice != null) return Practice(practice);
                 if (pick != null) return Pick(arena!, pick);
                 if (input == null) return MapInfo(arena!);
                 var origin = Point(input.A);

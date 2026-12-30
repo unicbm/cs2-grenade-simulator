@@ -23,6 +23,28 @@ public sealed class SolverTests
         public bool CanReachOrigin(Vector3 from, Vector3 to, bool crouch) => !block;
     }
 
+    [TestCase(245,0,0)]
+    [TestCase(0,-210,0)]
+    [TestCase(120,60,219)]
+    public void PracticeInheritsMotionAndRecordsTimedBounces(float x, float y, float z)
+    {
+        System.Text.Json.JsonElement Sim(Vector3 v) => System.Text.Json.JsonSerializer.SerializeToElement(
+            PracticeThrow.Launch(new FloorWorld(), new(), NadeKind.He, new(0,0,24), v, 64, -10, 0, 1));
+        var v = new Vector3(x,y,z);
+        var still = Sim(Vector3.Zero);
+        var shot = Sim(v);
+        for (int i = 0; i < 3; i++)
+        {
+            var delta = shot.GetProperty("releaseVelocity")[i].GetSingle() - still.GetProperty("releaseVelocity")[i].GetSingle();
+            Assert.That(delta, Is.EqualTo(v[i]*1.25f).Within(.001f));
+        }
+        var times = shot.GetProperty("times").EnumerateArray().Select(t=>t.GetSingle()).ToArray();
+        Assert.That(times, Is.Ordered.Ascending);
+        Assert.That(shot.GetProperty("path").GetArrayLength(), Is.EqualTo(times.Length));
+        Assert.That(times[^1], Is.EqualTo(shot.GetProperty("seconds").GetSingle()).Within(.001f));
+        Assert.That(shot.GetProperty("bouncesXYZ").GetArrayLength(), Is.EqualTo(shot.GetProperty("bounces").GetInt32()));
+    }
+
     [TestCase("he", NadeKind.He)]
     [TestCase("flash", NadeKind.Flash)]
     [TestCase("smoke", NadeKind.Smoke)]

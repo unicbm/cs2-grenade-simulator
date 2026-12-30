@@ -18,6 +18,12 @@ Switch between English and 简体中文 in the top right without losing the curr
 
 The map, lighting and effects are previews. A valid standing position may be unreachable in a match. Check lineups in game.
 
+## First-person practice
+
+Choose **First person** to start at A or the map spawn. Move with WASD, aim with the mouse, walk with Shift, crouch with C and jump with Space. Hold left or right mouse for a strong or soft throw, or both for medium strength. Release to throw. Press X for a jump throw, R to reset and Esc to use the controls. Click the scene to resume.
+
+Movement uses a 64 Hz static hull simulation. A throw inherits the simulated player velocity. Ladders, moving entities and exact live subtick input are outside this model. Automatic lineup search still tests stationary throws.
+
 ## Build from source
 
 On Windows, install CS2, Git, PowerShell 7 and the .NET 10 SDK. Run these commands from the repository root.
